@@ -1,0 +1,27 @@
+name: scyther
+
+include:
+  - ../scyther-chart/compose.yaml
+
+x-api: &api
+  build: .
+  image: scyther-api
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-scyther}:${POSTGRES_PASSWORD:-scyther}@postgres:5432/${POSTGRES_DB:-scyther}
+
+services:
+  api-migrate:
+    <<: *api
+    command: ['src/migrate.ts']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    <<: *api
+    ports:
+      - '${API_PORT:-3000}:3000'
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
