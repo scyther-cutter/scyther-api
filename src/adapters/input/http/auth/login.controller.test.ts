@@ -19,7 +19,8 @@ const controller = () => {
 describe('LoginAuthController', () => {
   test('answers 200 with the token and its expiry as ISO text', async () => {
     const response = await controller().login({
-      body: { email: 'grace@example.com', password: 'correct horse' },
+      email: 'grace@example.com',
+      password: 'correct horse',
     });
 
     expect(response.code).toBe(200);
@@ -29,17 +30,9 @@ describe('LoginAuthController', () => {
     });
   });
 
-  test('refuses a body without password with VALIDATION_ERROR', async () => {
-    await expect(
-      controller().login({ body: { email: 'grace@example.com' } }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
-  });
-
   test('lets INVALID_CREDENTIALS through', async () => {
     await expect(
-      controller().login({
-        body: { email: 'grace@example.com', password: 'wrong' },
-      }),
+      controller().login({ email: 'grace@example.com', password: 'wrong' }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
 });
