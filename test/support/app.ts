@@ -10,7 +10,10 @@ export async function createTestApp(
   const stack = await startStack();
   const clock = new TestClock();
   const config = {
-    ...loadConfig({ DATABASE_URL: await stack.createDatabase() }),
+    ...loadConfig({
+      DATABASE_URL: await stack.createDatabase(),
+      JWT_SECRET: 'test-secret-with-at-least-32-characters',
+    }),
     ...overrides,
   };
   const app = createApp(config, { clock, ...dependencies });

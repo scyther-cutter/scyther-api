@@ -1,3 +1,6 @@
+import type { AuthController } from '@/adapters/input/auth/auth-controller';
+import type { TokenService } from '@/application/ports/token-service';
+import { authHandlers } from '@/api/handlers/auth';
 import { errors } from '@/api/middleware/errors';
 import { accessLog } from '@/observability/access-log';
 import { routeSpanName } from '@/observability/http-tracing';
@@ -10,9 +13,16 @@ import { z } from 'zod';
 export type ServerDependencies = {
   checkDatabase: () => Promise<unknown>;
   log: Log;
+  auth: AuthController;
+  tokens: TokenService;
 };
 
-export function createServer({ checkDatabase, log }: ServerDependencies) {
+export function createServer({
+  checkDatabase,
+  log,
+  auth,
+  tokens,
+}: ServerDependencies) {
   return new Elysia()
     .use(accessLog(log))
     .use(metrics())
@@ -54,5 +64,6 @@ export function createServer({ checkDatabase, log }: ServerDependencies) {
           summary: 'Checking API readiness',
         },
       },
-    );
+    )
+    .use(authHandlers(auth, tokens));
 }

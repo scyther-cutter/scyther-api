@@ -3,8 +3,9 @@
 API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e progresso em tempo real
 (Bun + Elysia). É o único serviço que acessa o PostgreSQL.
 
-Por enquanto, o repositório tem só a base do serviço: migrations, rotas de operação, trace W3C e a
-aplicação composta (`createApp` em `src/app.ts`), que monta tudo a partir da configuração.
+Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
+aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração) e a
+conta do usuário: cadastro, login e `/me`.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -34,6 +35,23 @@ bun run dev
 | `GET /ready` | O banco responde (readiness). Devolve 503 em até 3 s se não responder, então o `timeoutSeconds` da probe precisa ser maior que 3. |
 | `GET /metrics` | Métricas no formato do Prometheus |
 | `GET /docs` | Documentação OpenAPI |
+| `POST /auth/register` | Cria a conta com `name`, `email` e `password`. Responde 201, ou 409 `EMAIL_TAKEN`. |
+| `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. |
+| `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
+
+## Autenticação
+
+O e-mail é guardado com trim e em minúsculas, então `Ana@X.com` e ` ana@x.com` são a mesma conta.
+A senha tem de 8 a 72 caracteres e é guardada com argon2id; o nome, de 1 a 100.
+
+O login devolve um JWT HS256 com `sub` igual ao id do usuário, válido por `JWT_TTL_SECONDS`. Não
+há refresh. E-mail inexistente e senha errada recebem a mesma resposta, e, quando o e-mail não
+existe, a API verifica a senha contra um hash fictício, para o tempo de resposta não revelar se a
+conta existe.
+
+O token vai sempre no header `Authorization: Bearer`, nunca na URL. Sem token, com token
+adulterado ou expirado, as rotas protegidas respondem 401 `UNAUTHORIZED`. Dados inválidos no corpo
+respondem 422 `VALIDATION_ERROR`.
 
 Erros saem sempre como `{ "error": { "code", "message" } }`, com `code` estável em inglês e
 `message` em português. O log de acesso registra método, caminho, status e duração, nunca a query
@@ -79,4 +97,6 @@ Não edite uma migration que já está na `main`; crie outra.
 |---|---|---|
 | `DATABASE_URL` | obrigatória | |
 | `PORT` | `3000` | |
+| `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
+| `JWT_TTL_SECONDS` | `3600` | Validade do token. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Endpoint OTLP/HTTP dos traces. Sem ele, os spans não são exportados. |
