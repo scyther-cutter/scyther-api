@@ -1,4 +1,4 @@
-import { config } from '@/container';
+import { config, sql } from '@/container';
 import logger from '@lucas-pmelo/logger';
 import { createApp } from './app';
 import { startTracing } from './observability/tracing';
@@ -13,7 +13,7 @@ logger.info({ message: 'Server started', port: config.port });
 
 async function shutdown() {
   await server.stop();
-  await app.stop();
+  await sql.close();
   await tracing.shutdown();
 
   process.exit(0);
