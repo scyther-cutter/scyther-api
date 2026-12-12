@@ -45,6 +45,10 @@ bun run typecheck
 
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
+A formatação é do oxfmt (`.oxfmtrc.json`, com aspas simples). No VS Code, o `.vscode/settings.json`
+formata ao salvar com a extensão `oxc.oxc-vscode` no lugar do Prettier. Sem ela, o editor aplica
+o padrão do Prettier (aspas duplas) e o `fmt:check` do CI reprova o PR.
+
 ## Migrations
 
 Cada arquivo `.sql` de `migrations/` roda uma vez, em ordem alfabética. As pendentes são aplicadas

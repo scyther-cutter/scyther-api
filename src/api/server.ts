@@ -1,25 +1,31 @@
+import { metrics } from '@/observability/metrics';
 import openapi from '@elysiajs/openapi';
 import logger from '@lucas-pmelo/logger';
 import { Elysia } from 'elysia';
 import { z } from 'zod';
-import { metrics } from '@/observability/metrics';
 
-export type AppDependencies = {
+export type ServerDependencies = {
   checkDatabase: () => Promise<unknown>;
 };
 
-export function createApp({ checkDatabase }: AppDependencies) {
+export function createServer({ checkDatabase }: ServerDependencies) {
   return new Elysia()
     .use(metrics())
     .use(
       openapi({
         path: '/docs',
-        documentation: { info: { title: 'Scyther API', version: '1.0.0' } },
+        documentation: {
+          info: {
+            title: 'Scyther API',
+            version: '1.0.0',
+            description: 'API for cutting videos',
+          },
+        },
         mapJsonSchema: { zod: z.toJSONSchema },
       }),
     )
     .get('/health', () => ({ status: 'ok' }), {
-      detail: { tags: ['Operação'], summary: 'O processo está de pé' },
+      detail: { tags: ['Health'], summary: 'Checking API health' },
     })
     .get(
       '/ready',
@@ -37,8 +43,8 @@ export function createApp({ checkDatabase }: AppDependencies) {
       },
       {
         detail: {
-          tags: ['Operação'],
-          summary: 'O serviço consegue atender requisições',
+          tags: ['Readiness'],
+          summary: 'Checking API readiness',
         },
       },
     );
