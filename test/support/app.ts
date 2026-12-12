@@ -1,27 +1,21 @@
-import { createApp, type AppDependencies } from '@/app';
-import { loadConfig, type Config } from '@/config';
-import { TestClock } from './clock';
 import { startStack } from './stack';
 
-export async function createTestApp(
-  overrides: Partial<Config> = {},
-  dependencies: AppDependencies = {},
-) {
+let loaded: Promise<typeof import('@/app')> | undefined;
+
+async function load() {
   const stack = await startStack();
-  const clock = new TestClock();
-  const config = {
-    ...loadConfig({
-      DATABASE_URL: await stack.createDatabase(),
-      JWT_SECRET: 'test-secret-with-at-least-32-characters',
-    }),
-    ...overrides,
-  };
-  const app = createApp(config, { clock, ...dependencies });
+  process.env.DATABASE_URL = await stack.createDatabase();
+  process.env.JWT_SECRET = 'test-secret-with-at-least-32-characters';
+  return import('@/app');
+}
+
+export async function createTestApp() {
+  loaded ??= load();
+  const { createApp } = await loaded;
+  const app = createApp();
 
   return {
     app,
-    clock,
-    stack,
     request: (path: string, init?: RequestInit) =>
       app.handle(new Request(`http://localhost${path}`, init)),
   };

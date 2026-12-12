@@ -8,12 +8,14 @@ import { UserName } from '@/domain/user/value-objects/user-name';
 
 export type RegisterInput = { name: string; email: string; password: string };
 
-export function register(dependencies: {
-  users: UserRepository;
-  hasher: PasswordHasher;
-  clock: Clock;
-}) {
-  return async (input: RegisterInput): Promise<User> => {
+export class RegisterUseCase {
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly passwordHasher: PasswordHasher,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(input: RegisterInput): Promise<User> {
     const name = UserName.from(input.name);
     const email = Email.from(input.email);
     const password = Password.from(input.password);
@@ -22,10 +24,11 @@ export function register(dependencies: {
       id: Bun.randomUUIDv7(),
       name: name.value,
       email: email.value,
-      passwordHash: await dependencies.hasher.hash(password.value),
-      createdAt: dependencies.clock.now(),
+      passwordHash: await this.passwordHasher.hash(password.value),
+      createdAt: this.clock.now(),
     };
-    await dependencies.users.create(user);
+    await this.userRepository.create(user);
+
     return user;
-  };
+  }
 }

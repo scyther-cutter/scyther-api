@@ -68,9 +68,18 @@ bun run typecheck
 
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
-Os testes entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
-uma vez por processo, cria um banco novo com as migrations para cada app e injeta um `Clock` de
-teste. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
+Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
+value objects, casos de uso, controllers, o serviço de token, o guard e o readiness com os fakes de
+`test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
+
+As instâncias únicas (configuração, conexão com o Postgres, repositório, hasher, serviço de token e
+relógio) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
+unitários poderem injetar fakes.
+
+Os testes de integração entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
+uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL` e `JWT_SECRET` e só
+então importa a aplicação. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
 `make sync-fixtures`.
 
 A formatação é do oxfmt (`.oxfmtrc.json`, com aspas simples). No VS Code, o `.vscode/settings.json`

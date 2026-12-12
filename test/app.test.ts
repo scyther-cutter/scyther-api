@@ -1,19 +1,15 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
+import logger from '@lucas-pmelo/logger';
 import { startTracing } from '@/observability/tracing';
 import type { LogEntry } from '@/observability/log';
 import { createTestApp } from './support/app';
 
-const { app, request } = await createTestApp();
-afterAll(() => app.stop());
-
-const unreachableDatabase = 'postgres://scyther:scyther@127.0.0.1:1/scyther';
-const offline = await createTestApp({ databaseUrl: unreachableDatabase });
-afterAll(() => offline.app.stop());
+const { request } = await createTestApp();
 
 describe('GET /health', () => {
-  test('answers without touching the database', async () => {
-    const response = await offline.request('/health');
+  test('answers that the process is up', async () => {
+    const response = await request('/health');
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
@@ -27,33 +23,22 @@ describe('GET /ready', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ready' });
   });
-
-  test('returns 503 when the database is down', async () => {
-    const response = await offline.request('/ready');
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ status: 'not_ready' });
-  });
 });
 
 test('GET /metrics counts requests by route and status', async () => {
-  const fresh = await createTestApp({ databaseUrl: unreachableDatabase });
-  try {
-    await fresh.request('/health');
-    await fresh.request('/ready');
-    await fresh.request('/videos/0193f2a1/unknown');
-    await Bun.sleep(10);
+  const fresh = await createTestApp();
+  await fresh.request('/health');
+  await fresh.request('/me');
+  await fresh.request('/videos/0193f2a1/unknown');
+  await Bun.sleep(10);
 
-    const exposed = await (await fresh.request('/metrics')).text();
+  const exposed = await (await fresh.request('/metrics')).text();
 
-    const total = (route: string, status: number) =>
-      `scyther_api_http_requests_total{method="GET",route="${route}",status_code="${status}"} 1`;
-    expect(exposed).toContain(total('/health', 200));
-    expect(exposed).toContain(total('/ready', 503));
-    expect(exposed).toContain(total('unmatched', 404));
-  } finally {
-    await fresh.app.stop();
-  }
+  const total = (route: string, status: number) =>
+    `scyther_api_http_requests_total{method="GET",route="${route}",status_code="${status}"} 1`;
+  expect(exposed).toContain(total('/health', 200));
+  expect(exposed).toContain(total('/me', 401));
+  expect(exposed).toContain(total('unmatched', 404));
 });
 
 test('GET /docs/json describes the API', async () => {
@@ -76,14 +61,12 @@ test('an unknown route answers in the standard error format', async () => {
 
 test('the access log keeps neither the query string nor the Authorization header', async () => {
   const entries: LogEntry[] = [];
-  const capture = (entry: LogEntry) => void entries.push(entry);
-  const logged = await createTestApp(
-    {},
-    { log: { info: capture, warn: capture, error: capture } },
+  const info = spyOn(logger, 'info').mockImplementation(
+    (entry: LogEntry) => void entries.push(entry),
   );
 
   try {
-    await logged.request('/health?token=secret-in-query', {
+    await request('/health?token=secret-in-query', {
       headers: { authorization: 'Bearer secret-in-header' },
     });
     await Bun.sleep(10);
@@ -93,7 +76,7 @@ test('the access log keeps neither the query string nor the Authorization header
     );
     expect(JSON.stringify(entries)).not.toContain('secret');
   } finally {
-    await logged.app.stop();
+    info.mockRestore();
   }
 });
 
@@ -113,4 +96,43 @@ test('an incoming traceparent becomes the parent of the route span', async () =>
 
   expect(span?.spanContext().traceId).toBe(traceId);
   expect(span?.parentSpanContext?.spanId).toBe(parentSpanId);
+});
+
+test('GET /docs/json documents the auth routes', async () => {
+  const document = (await (await request('/docs/json')).json()) as {
+    paths: Record<string, Record<string, unknown>>;
+    components: unknown;
+  };
+  const jsonBodyWith = (...fields: string[]) => ({
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: {
+            properties: Object.fromEntries(fields.map((field) => [field, {}])),
+          },
+        },
+      },
+    },
+  });
+
+  expect(document.paths['/auth/register']?.post).toMatchObject({
+    tags: ['Auth'],
+    ...jsonBodyWith('name', 'email', 'password'),
+    responses: { '201': {}, '409': {}, '422': {} },
+  });
+  expect(document.paths['/auth/login']?.post).toMatchObject({
+    tags: ['Auth'],
+    ...jsonBodyWith('email', 'password'),
+    responses: { '200': {}, '401': {}, '422': {} },
+  });
+  expect(document.paths['/me']?.get).toMatchObject({
+    tags: ['Auth'],
+    security: [{ bearerAuth: [] }],
+    responses: { '200': {}, '401': {} },
+  });
+  expect(document.components).toMatchObject({
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
+  });
 });

@@ -1,0 +1,27 @@
+import { errorResponseSchema } from '@/api/error-response.schema';
+import { t } from 'elysia';
+
+export const loginSchema = {
+  detail: {
+    tags: ['Auth'],
+    summary: 'Login',
+    description:
+      'Autentica um usuário e retorna um token JWT válido por 1 hora.',
+  },
+  body: t.Object({
+    email: t.String({ examples: ['ada@example.com'] }),
+    password: t.String({ examples: ['correct horse'] }),
+  }),
+  response: {
+    200: t.Object(
+      {
+        token: t.String({ examples: ['eyJhbGciOiJIUzI1NiJ9...'] }),
+        expiresAt: t.String({ examples: ['2026-12-12T13:00:00.000Z'] }),
+      },
+      { description: 'Login realizado com sucesso' },
+    ),
+    401: errorResponseSchema('Credenciais inválidas (INVALID_CREDENTIALS)'),
+    422: errorResponseSchema('Dados inválidos (VALIDATION_ERROR)'),
+    500: errorResponseSchema('Erro interno do servidor'),
+  },
+};

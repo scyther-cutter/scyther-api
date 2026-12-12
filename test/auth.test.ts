@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { createTestApp } from './support/app';
 
-const { app, clock, request } = await createTestApp();
-afterAll(() => app.stop());
+const { request } = await createTestApp();
+afterEach(() => setSystemTime());
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -32,6 +32,8 @@ async function registeredUser() {
 
 describe('POST /auth/register', () => {
   test('creates the account with a normalized e-mail', async () => {
+    setSystemTime(new Date('2026-12-12T12:00:00Z'));
+
     const response = await register({
       name: 'Ada Lovelace',
       email: '  Ada.Register@Example.COM ',
@@ -43,6 +45,7 @@ describe('POST /auth/register', () => {
       id: expect.any(String),
       name: 'Ada Lovelace',
       email: 'ada.register@example.com',
+      createdAt: '2026-12-12T12:00:00.000Z',
     });
   });
 
@@ -97,6 +100,8 @@ describe('POST /auth/register', () => {
 describe('POST /auth/login', () => {
   test('returns a token for the user that expires in one hour', async () => {
     const user = await registeredUser();
+    const now = new Date('2026-12-12T12:00:00Z').getTime();
+    setSystemTime(now);
 
     const response = await login(
       ` ${user.email.toUpperCase()} `,
@@ -108,7 +113,6 @@ describe('POST /auth/login', () => {
       token: string;
       expiresAt: string;
     };
-    const now = clock.now().getTime();
     expect(body).toEqual({
       token: expect.any(String),
       expiresAt: new Date(now + 3_600_000).toISOString(),
@@ -167,6 +171,7 @@ describe('GET /me', () => {
       id: user.id,
       name: 'Grace Hopper',
       email: user.email,
+      createdAt: expect.any(String),
     });
   });
 
@@ -195,8 +200,24 @@ describe('GET /me', () => {
   test('refuses an expired token', async () => {
     const { token } = await signedIn();
 
-    clock.advance(3_600_000);
+    setSystemTime(Date.now() + 3_600_000);
 
     await expectUnauthorized(await me(`Bearer ${token}`));
+  });
+});
+
+test('a body that is not JSON answers 422 VALIDATION_ERROR', async () => {
+  const response = await request('/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{ not json',
+  });
+
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Os dados enviados são inválidos.',
+    },
   });
 });

@@ -1,7 +1,7 @@
-import { SQL } from 'bun';
-import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
+import { AppError } from '@/domain/errors';
+import { SQL } from 'bun';
 
 const uniqueViolation = '23505';
 const emailConstraint = 'users_email_key';
@@ -22,32 +22,37 @@ const toUser = (row: UserRow): User => ({
   createdAt: row.created_at,
 });
 
-export function postgresUserRepository(sql: SQL): UserRepository {
-  const findOne = async (rows: Promise<UserRow[]>) => {
-    const [row] = await rows;
-    return row && toUser(row);
-  };
+export class PostgresUserRepository implements UserRepository {
+  constructor(private readonly sql: SQL) {}
 
-  return {
-    async create(user) {
-      try {
-        await sql`
-          INSERT INTO users (id, name, email, password_hash, created_at)
-          VALUES (${user.id}, ${user.name}, ${user.email}, ${user.passwordHash}, ${user.createdAt})
-        `;
-      } catch (error) {
-        if (
-          error instanceof SQL.PostgresError &&
-          error.errno === uniqueViolation &&
-          error.constraint === emailConstraint
-        ) {
-          throw new AppError('EMAIL_TAKEN', 'Este e-mail já está em uso.');
-        }
-        throw error;
+  async create(user: User): Promise<void> {
+    try {
+      await this.sql`
+        INSERT INTO users (id, name, email, password_hash, created_at)
+        VALUES (${user.id}, ${user.name}, ${user.email}, ${user.passwordHash}, ${user.createdAt})
+      `;
+    } catch (error) {
+      if (
+        error instanceof SQL.PostgresError &&
+        error.errno === uniqueViolation &&
+        error.constraint === emailConstraint
+      ) {
+        throw new AppError('EMAIL_TAKEN', 'Este e-mail já está em uso.');
       }
-    },
-    findByEmail: (email) =>
-      findOne(sql`SELECT * FROM users WHERE email = ${email}`),
-    findById: (id) => findOne(sql`SELECT * FROM users WHERE id = ${id}`),
-  };
+      throw error;
+    }
+  }
+
+  findByEmail(email: string): Promise<User | undefined> {
+    return this.findOne(this.sql`SELECT * FROM users WHERE email = ${email}`);
+  }
+
+  findById(id: string): Promise<User | undefined> {
+    return this.findOne(this.sql`SELECT * FROM users WHERE id = ${id}`);
+  }
+
+  private async findOne(query: Promise<UserRow[]>) {
+    const [row] = await query;
+    return row && toUser(row);
+  }
 }
