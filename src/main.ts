@@ -1,18 +1,20 @@
 import logger from '@lucas-pmelo/logger';
-import { SQL } from 'bun';
-import { createServer } from './api/server';
+import { createApp } from './app';
 import { loadConfig } from './config';
+import { startTracing } from './observability/tracing';
 
 const config = loadConfig(process.env);
-const sql = new SQL(config.databaseUrl, { connectionTimeout: 3 });
-const server = createServer({ checkDatabase: () => sql`SELECT 1` }).listen(
-  config.port,
-);
+const tracing = startTracing('scyther-api', {
+  otlpEndpoint: config.otlpEndpoint,
+});
+const app = createApp(config);
+const server = Bun.serve({ port: config.port, fetch: app.handle });
 logger.info({ message: 'Server started', port: config.port });
 
 async function shutdown() {
   await server.stop();
-  await sql.close();
+  await app.stop();
+  await tracing.shutdown();
   process.exit(0);
 }
 
