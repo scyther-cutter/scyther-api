@@ -17,6 +17,15 @@ describe('loadConfig', () => {
     );
   });
 
+  test('reads the optional OTLP endpoint', () => {
+    expect(
+      loadConfig({
+        DATABASE_URL: databaseUrl,
+        OTEL_EXPORTER_OTLP_ENDPOINT: 'http://tempo:4318',
+      }).otlpEndpoint,
+    ).toBe('http://tempo:4318');
+  });
+
   test('names the missing variable', () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });

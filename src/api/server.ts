@@ -1,16 +1,23 @@
+import { errors } from '@/api/middleware/errors';
+import { accessLog } from '@/observability/access-log';
+import { routeSpanName } from '@/observability/http-tracing';
+import type { Log } from '@/observability/log';
 import { metrics } from '@/observability/metrics';
 import openapi from '@elysiajs/openapi';
-import logger from '@lucas-pmelo/logger';
 import { Elysia } from 'elysia';
 import { z } from 'zod';
 
 export type ServerDependencies = {
   checkDatabase: () => Promise<unknown>;
+  log: Log;
 };
 
-export function createServer({ checkDatabase }: ServerDependencies) {
+export function createServer({ checkDatabase, log }: ServerDependencies) {
   return new Elysia()
+    .use(accessLog(log))
     .use(metrics())
+    .use(routeSpanName())
+    .use(errors())
     .use(
       openapi({
         path: '/docs',
@@ -34,7 +41,7 @@ export function createServer({ checkDatabase }: ServerDependencies) {
           await checkDatabase();
           return { status: 'ready' };
         } catch (error) {
-          logger.warn({
+          log.warn({
             message: 'Database is not reachable',
             error: String(error),
           });
