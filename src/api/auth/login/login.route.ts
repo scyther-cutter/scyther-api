@@ -11,6 +11,6 @@ const controller = new LoginAuthController(
 export const loginRoute = () =>
   new Elysia().post(
     '/auth/login',
-    ({ body }) => controller.login({ body }),
+    ({ body }) => controller.login(body),
     loginSchema,
   );

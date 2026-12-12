@@ -11,6 +11,6 @@ const controller = new RegisterAuthController(
 export const registerRoute = () =>
   new Elysia().post(
     '/auth/register',
-    ({ body }) => controller.register({ body }),
+    ({ body }) => controller.register(body),
     registerSchema,
   );
