@@ -19,12 +19,12 @@ export type TracingOptions = {
 
 export function startTracing(
   serviceName: string,
-  { otlpEndpoint, exporter }: TracingOptions = {},
+  options: TracingOptions = {},
 ) {
   const contextManager = new AsyncLocalStorageContextManager().enable();
   const provider = new TracerProvider({
     resource: resourceFromAttributes({ [ATTR_SERVICE_NAME]: serviceName }),
-    spanProcessors: spanProcessors(otlpEndpoint, exporter),
+    spanProcessors: spanProcessors(options),
   });
 
   context.setGlobalContextManager(contextManager);
@@ -41,10 +41,10 @@ export function startTracing(
   };
 }
 
-function spanProcessors(
-  otlpEndpoint?: string,
-  exporter?: SpanExporter,
-): SpanProcessor[] {
+function spanProcessors({
+  otlpEndpoint,
+  exporter,
+}: TracingOptions): SpanProcessor[] {
   if (exporter) return [new SimpleSpanProcessor({ exporter })];
   if (!otlpEndpoint) return [];
   const url = `${otlpEndpoint.replace(/\/+$/, '')}/v1/traces`;

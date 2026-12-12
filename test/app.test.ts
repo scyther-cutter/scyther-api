@@ -8,16 +8,15 @@ const { app, request } = await createTestApp();
 afterAll(() => app.stop());
 
 const unreachableDatabase = 'postgres://scyther:scyther@127.0.0.1:1/scyther';
+const offline = await createTestApp({ databaseUrl: unreachableDatabase });
+afterAll(() => offline.app.stop());
 
 describe('GET /health', () => {
   test('answers without touching the database', async () => {
-    const offline = await createTestApp({ databaseUrl: unreachableDatabase });
-
     const response = await offline.request('/health');
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
-    await offline.app.stop();
   });
 });
 
@@ -30,29 +29,31 @@ describe('GET /ready', () => {
   });
 
   test('returns 503 when the database is down', async () => {
-    const offline = await createTestApp({ databaseUrl: unreachableDatabase });
-
     const response = await offline.request('/ready');
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: 'not_ready' });
-    await offline.app.stop();
   });
 });
 
 test('GET /metrics counts requests by route and status', async () => {
-  const fresh = await createTestApp();
-  await fresh.request('/health');
-  await fresh.request('/videos/0193f2a1/unknown');
-  await Bun.sleep(10);
+  const fresh = await createTestApp({ databaseUrl: unreachableDatabase });
+  try {
+    await fresh.request('/health');
+    await fresh.request('/ready');
+    await fresh.request('/videos/0193f2a1/unknown');
+    await Bun.sleep(10);
 
-  const exposed = await (await fresh.request('/metrics')).text();
+    const exposed = await (await fresh.request('/metrics')).text();
 
-  const total = (route: string, status: number) =>
-    `scyther_api_http_requests_total{method="GET",route="${route}",status_code="${status}"} 1`;
-  expect(exposed).toContain(total('/health', 200));
-  expect(exposed).toContain(total('unmatched', 404));
-  await fresh.app.stop();
+    const total = (route: string, status: number) =>
+      `scyther_api_http_requests_total{method="GET",route="${route}",status_code="${status}"} 1`;
+    expect(exposed).toContain(total('/health', 200));
+    expect(exposed).toContain(total('/ready', 503));
+    expect(exposed).toContain(total('unmatched', 404));
+  } finally {
+    await fresh.app.stop();
+  }
 });
 
 test('GET /docs/json describes the API', async () => {
@@ -81,16 +82,19 @@ test('the access log keeps neither the query string nor the Authorization header
     { log: { info: capture, warn: capture, error: capture } },
   );
 
-  await logged.request('/health?token=secret-in-query', {
-    headers: { authorization: 'Bearer secret-in-header' },
-  });
-  await Bun.sleep(10);
+  try {
+    await logged.request('/health?token=secret-in-query', {
+      headers: { authorization: 'Bearer secret-in-header' },
+    });
+    await Bun.sleep(10);
 
-  expect(entries).toContainEqual(
-    expect.objectContaining({ method: 'GET', path: '/health', status: 200 }),
-  );
-  expect(JSON.stringify(entries)).not.toContain('secret');
-  await logged.app.stop();
+    expect(entries).toContainEqual(
+      expect.objectContaining({ method: 'GET', path: '/health', status: 200 }),
+    );
+    expect(JSON.stringify(entries)).not.toContain('secret');
+  } finally {
+    await logged.app.stop();
+  }
 });
 
 test('an incoming traceparent becomes the parent of the route span', async () => {

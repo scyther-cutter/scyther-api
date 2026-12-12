@@ -1,10 +1,10 @@
 import logger from '@lucas-pmelo/logger';
 import { SQL } from 'bun';
-import { createServer } from './api/server';
-import type { Clock } from './application/ports/clock';
-import type { Config } from './config';
-import { traceRequests } from './observability/http-tracing';
-import type { Log } from './observability/log';
+import { createServer } from '@/api/server';
+import type { Clock } from '@/application/ports/clock';
+import type { Config } from '@/config';
+import { traceRequests } from '@/observability/http-tracing';
+import type { Log } from '@/observability/log';
 
 export type AppDependencies = {
   clock?: Clock;
