@@ -83,11 +83,11 @@ describe('POST /auth/register', () => {
     });
   });
 
-  test('accepts the boundary lengths', async () => {
+  test('accepts the boundary lengths, counting characters', async () => {
     const response = await register({
-      name: 'x'.repeat(100),
+      name: 'é'.repeat(100),
       email: uniqueEmail(),
-      password: 'x'.repeat(72),
+      password: '🔒'.repeat(72),
     });
 
     expect(response.status).toBe(201);

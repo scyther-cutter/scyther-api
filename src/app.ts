@@ -33,7 +33,6 @@ export function createApp(
   const clock = dependencies.clock ?? systemClock;
   const sql = new SQL(config.databaseUrl, { connectionTimeout: 3 });
   const users = postgresUserRepository(sql);
-  const hasher = argon2PasswordHasher;
   const tokens = joseTokenService({
     secret: config.jwtSecret,
     ttlSeconds: config.jwtTtlSeconds,
@@ -41,8 +40,8 @@ export function createApp(
   });
 
   const auth = authController({
-    register: register({ users, hasher, clock }),
-    login: login({ users, hasher, tokens }),
+    register: register({ users, hasher: argon2PasswordHasher, clock }),
+    login: login({ users, hasher: argon2PasswordHasher, tokens }),
     getCurrentUser: getCurrentUser({ users }),
   });
   const server = createServer({

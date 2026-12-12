@@ -4,6 +4,7 @@ import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 
 const uniqueViolation = '23505';
+const emailConstraint = 'users_email_key';
 
 type UserRow = {
   id: string;
@@ -37,7 +38,8 @@ export function postgresUserRepository(sql: SQL): UserRepository {
       } catch (error) {
         if (
           error instanceof SQL.PostgresError &&
-          error.errno === uniqueViolation
+          error.errno === uniqueViolation &&
+          error.constraint === emailConstraint
         ) {
           throw new AppError('EMAIL_TAKEN', 'Este e-mail já está em uso.');
         }

@@ -12,3 +12,6 @@ export class AppError extends Error {
     super(message);
   }
 }
+
+export const unauthorized = () =>
+  new AppError('UNAUTHORIZED', 'Sessão inválida ou expirada.');
