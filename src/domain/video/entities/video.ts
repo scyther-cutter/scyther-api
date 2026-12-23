@@ -23,4 +23,8 @@ export type Video = {
   sourceKey: string;
   uploadId: string;
   createdAt: Date;
+  queuedAt?: Date;
+  expiresAt?: Date;
+  errorCode?: string;
+  errorMessage?: string;
 };

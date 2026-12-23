@@ -1,14 +1,27 @@
 import type {
+  CompleteMultipartUploadInput,
+  CompletionResult,
   ObjectStorage,
   PresignPartsInput,
+  StoredObject,
   UploadPart,
 } from '@/application/ports/object-storage';
 import {
+  CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
   type S3Client,
+  S3ServiceException,
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const invalidPartsErrors = new Set([
+  'InvalidPart',
+  'InvalidPartOrder',
+  'EntityTooSmall',
+]);
 
 export type S3ObjectStorageSettings = {
   client: S3Client;
@@ -55,6 +68,60 @@ export class S3ObjectStorage implements ObjectStorage {
           { expiresIn: input.expiresInSeconds },
         ),
       })),
+    );
+  }
+
+  async completeMultipartUpload(
+    input: CompleteMultipartUploadInput,
+  ): Promise<CompletionResult> {
+    const parts = input.parts.toSorted((a, b) => a.partNumber - b.partNumber);
+    try {
+      await this.settings.client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.settings.bucket,
+          Key: input.key,
+          UploadId: input.uploadId,
+          MultipartUpload: {
+            Parts: parts.map(({ partNumber, etag }) => ({
+              PartNumber: partNumber,
+              ETag: etag,
+            })),
+          },
+        }),
+      );
+      return 'completed';
+    } catch (error) {
+      if (error instanceof S3ServiceException) {
+        if (error.name === 'NoSuchUpload') return 'upload-not-found';
+        if (invalidPartsErrors.has(error.name)) return 'invalid-parts';
+      }
+      throw error;
+    }
+  }
+
+  async findObject(key: string): Promise<StoredObject | undefined> {
+    try {
+      const { ContentLength, LastModified } = await this.settings.client.send(
+        new HeadObjectCommand({ Bucket: this.settings.bucket, Key: key }),
+      );
+      if (ContentLength === undefined || !LastModified) {
+        throw new Error('S3 described an object without size or date');
+      }
+      return { sizeBytes: ContentLength, lastModified: LastModified };
+    } catch (error) {
+      if (
+        error instanceof S3ServiceException &&
+        error.$metadata.httpStatusCode === 404
+      ) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.settings.client.send(
+      new DeleteObjectCommand({ Bucket: this.settings.bucket, Key: key }),
     );
   }
 }

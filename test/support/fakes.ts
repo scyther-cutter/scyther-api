@@ -1,7 +1,10 @@
 import type { Clock } from '@/application/ports/clock';
 import type {
+  CompleteMultipartUploadInput,
+  CompletionResult,
   ObjectStorage,
   PresignPartsInput,
+  StoredObject,
 } from '@/application/ports/object-storage';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
 import type { TokenService } from '@/application/ports/token-service';
@@ -9,7 +12,11 @@ import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 import type { Video } from '@/domain/video/entities/video';
-import type { VideoRepository } from '@/domain/video/repositories/video-repository';
+import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
+import type {
+  VideoRepository,
+  VideoTransition,
+} from '@/domain/video/repositories/video-repository';
 
 export class InMemoryUserRepository implements UserRepository {
   readonly users: User[] = [];
@@ -60,14 +67,48 @@ export class FakeTokenService implements TokenService {
 
 export class InMemoryVideoRepository implements VideoRepository {
   readonly videos: Video[] = [];
+  readonly commands: ProcessVideoCommand[] = [];
 
   async create(video: Video): Promise<void> {
     this.videos.push(video);
+  }
+
+  async findOwned(id: string, userId: string): Promise<Video | undefined> {
+    return this.videos.find(
+      (video) => video.id === id && video.userId === userId,
+    );
+  }
+
+  async applyTransition({ from, video, command }: VideoTransition) {
+    const index = this.videos.findIndex(
+      (stored) => stored.id === video.id && stored.status === from,
+    );
+    if (index === -1) return false;
+    this.videos[index] = video;
+    if (command) this.commands.push(command);
+    return true;
   }
 }
 
 export class FakeObjectStorage implements ObjectStorage {
   readonly started: { key: string; contentType: string }[] = [];
+
+  readonly objects = new Map<string, StoredObject>();
+  readonly completions: CompleteMultipartUploadInput[] = [];
+  completion: CompletionResult = 'completed';
+
+  async completeMultipartUpload(input: CompleteMultipartUploadInput) {
+    this.completions.push(input);
+    return this.completion;
+  }
+
+  async findObject(key: string) {
+    return this.objects.get(key);
+  }
+
+  async deleteObject(key: string) {
+    this.objects.delete(key);
+  }
 
   async startMultipartUpload(key: string, contentType: string) {
     this.started.push({ key, contentType });
@@ -92,5 +133,20 @@ export const aUser = (overrides: Partial<User> = {}): User => ({
   email: 'grace@example.com',
   passwordHash: 'hashed:correct horse',
   createdAt: new Date('2026-12-01T10:00:00Z'),
+  ...overrides,
+});
+
+export const aVideo = (overrides: Partial<Video> = {}): Video => ({
+  id: '0193f2a1-0000-7000-8000-0000000000a1',
+  userId: aUser().id,
+  originalFilename: 'holiday.mp4',
+  contentType: 'video/mp4',
+  sizeBytes: 1000,
+  fps: 1,
+  frameFormat: 'JPEG',
+  status: 'PENDING_UPLOAD',
+  sourceKey: 'uploads/user/video/source',
+  uploadId: 'upload-1',
+  createdAt: new Date('2026-12-12T11:00:00Z'),
   ...overrides,
 });

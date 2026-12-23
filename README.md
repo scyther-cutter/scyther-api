@@ -5,7 +5,8 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
-conta do usuário (cadastro, login e `/me`) e a criação do vídeo com upload direto ao S3.
+conta do usuário (cadastro, login e `/me`) e o upload do vídeo direto ao S3, da criação à
+confirmação. O pedido de processamento já é gravado na outbox, mas ainda não é publicado.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -40,6 +41,7 @@ bun run dev
 | `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. |
 | `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
+| `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
 
 ## Autenticação
 
@@ -75,6 +77,25 @@ A URL pré-assinada é assinada com o host, então a API usa dois clientes S3: u
 navegador recebe URLs de `localhost:9000`. Os dois clientes só calculam checksum quando o S3 exige,
 porque o SDK incluiria na URL o CRC32 de um corpo vazio e o S3 recusaria a parte.
 
+### Confirmação
+
+`POST /videos/:id/complete` conclui o multipart, confere o tamanho real com o declarado e, numa
+transação só, coloca o vídeo em `QUEUED` e grava o `cmd.video.process` na tabela `outbox`, com o
+`traceparent` da requisição. O vídeo expira 7 dias depois do `LastModified` do source, o mesmo prazo
+do lifecycle do bucket.
+
+A confirmação pode ser repetida. Com o vídeo já em `QUEUED` ou além, a resposta é o estado atual, sem
+novo pedido. Se o S3 concluiu o multipart mas a API caiu antes de gravar, a repetição encontra o
+source e segue daí. Confirmações simultâneas geram um pedido só, porque o `UPDATE` exige que o vídeo
+ainda esteja em `PENDING_UPLOAD`.
+
+| Situação | Resposta | Vídeo |
+|---|---|---|
+| O multipart não existe mais e não há source | 409 `UPLOAD_EXPIRED` | continua em `PENDING_UPLOAD` |
+| Tamanho diferente do declarado | 422 `SIZE_MISMATCH` | vai para `FAILED`, e o source é apagado |
+| Partes que o S3 não reconhece | 422 `VALIDATION_ERROR` | continua em `PENDING_UPLOAD` |
+| Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` | — |
+
 ## Testes
 
 ```sh
@@ -105,6 +126,8 @@ formata ao salvar com a extensão `oxc.oxc-vscode` no lugar do Prettier. Sem ela
 o padrão do Prettier (aspas duplas) e o `fmt:check` do CI reprova o PR.
 
 ## Contratos
+
+Os testes validam o pedido gravado na outbox contra o schema de `contracts/`, com Ajv.
 
 `contracts/` é uma cópia dos contratos do `scyther-docs`, clonado ao lado. `make sync-contracts`
 atualiza a cópia e `make check-contracts` confere se ela está igual (o CI roda a checagem quando o

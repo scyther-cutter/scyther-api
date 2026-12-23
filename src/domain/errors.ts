@@ -3,7 +3,10 @@ export type ErrorCode =
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
   | 'UNAUTHORIZED'
-  | 'TOO_LARGE';
+  | 'TOO_LARGE'
+  | 'VIDEO_NOT_FOUND'
+  | 'UPLOAD_EXPIRED'
+  | 'SIZE_MISMATCH';
 
 export class AppError extends Error {
   constructor(
