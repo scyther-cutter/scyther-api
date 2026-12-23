@@ -5,7 +5,7 @@ import type {
   StoredObject,
 } from '@/application/ports/object-storage';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
-import { AppError, unauthorized } from '@/domain/errors';
+import { AppError, unauthorized, videoNotFound } from '@/domain/errors';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 import {
   SIZE_MISMATCH,
@@ -71,9 +71,7 @@ export class CompleteUploadUseCase {
 
   private async findVideo(videoId: string, userId: string) {
     const video = await this.videoRepository.findOwned(videoId, userId);
-    if (!video) {
-      throw new AppError('VIDEO_NOT_FOUND', 'Vídeo não encontrado.');
-    }
+    if (!video) throw videoNotFound();
     return video;
   }
 

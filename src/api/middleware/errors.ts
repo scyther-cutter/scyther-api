@@ -12,6 +12,8 @@ const statusByCode: Record<ErrorCode, number> = {
   VIDEO_NOT_FOUND: HttpStatus.NOT_FOUND,
   UPLOAD_EXPIRED: HttpStatus.CONFLICT,
   SIZE_MISMATCH: HttpStatus.UNPROCESSABLE_ENTITY,
+  NOT_READY: HttpStatus.CONFLICT,
+  EXPIRED: HttpStatus.GONE,
 };
 
 const errorBody = (code: string, message: string) => ({

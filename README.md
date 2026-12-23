@@ -6,8 +6,8 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
-confirmação, a publicação dos pedidos de processamento no RabbitMQ
-e a aplicação dos eventos do worker ao status do vídeo.
+confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
+worker ao status do vídeo, a listagem, o detalhe com o progresso e o download do `.zip` e da miniatura.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -30,6 +30,49 @@ projeto e dividem a infraestrutura:
 docker compose -f ../scyther-worker/compose.yaml up --build worker
 ```
 
+### Caminho principal
+
+Do cadastro ao download, com o worker real. Precisa de `curl`, `jq` e do `scyther-worker` clonado ao
+lado, de onde sai o vídeo de exemplo. Rode na raiz deste repositório:
+
+```sh
+docker compose up --build --wait api
+docker compose -f ../scyther-worker/compose.yaml up --build --wait worker
+
+API=http://localhost:3000
+VIDEO=../scyther-worker/test/testdata/sample.mp4
+EMAIL="ana-$(date +%s)@example.com"
+JSON='content-type: application/json'
+
+curl -fsS --retry 10 --retry-all-errors "$API/ready"
+curl -fsS "$API/auth/register" -H "$JSON" \
+  -d "{\"name\":\"Ana\",\"email\":\"$EMAIL\",\"password\":\"senha-de-teste\"}"
+TOKEN=$(curl -fsS "$API/auth/login" -H "$JSON" \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"senha-de-teste\"}" | jq -r .token)
+AUTH="authorization: Bearer $TOKEN"
+
+CREATED=$(curl -fsS "$API/videos" -H "$AUTH" -H "$JSON" \
+  -d "{\"filename\":\"sample.mp4\",\"contentType\":\"video/mp4\",\"sizeBytes\":$(($(wc -c < "$VIDEO")))}")
+ID=$(echo "$CREATED" | jq -r .video.id)
+ETAG=$(curl -fsS -T "$VIDEO" -o /dev/null -D - "$(echo "$CREATED" | jq -r '.upload.parts[0].url')" \
+  | tr -d '\r' | awk 'tolower($1) == "etag:" { print $2 }')
+curl -fsS "$API/videos/$ID/complete" -H "$AUTH" -H "$JSON" \
+  -d "$(jq -n --arg etag "$ETAG" '{ parts: [{ partNumber: 1, etag: $etag }] }')"
+
+until curl -fsS "$API/videos/$ID" -H "$AUTH" | jq -e '.status == "COMPLETED" or .status == "FAILED"'; do
+  sleep 1
+done
+curl -fsS "$API/videos/$ID" -H "$AUTH" | jq
+curl -fsS "$API/videos?status=COMPLETED" -H "$AUTH" | jq
+
+curl -fsSL "$API/videos/$ID/download" -H "$AUTH" -o frames.zip
+curl -fsSL "$API/videos/$ID/thumbnail" -H "$AUTH" -o thumb.jpg
+```
+
+O exemplo cabe numa parte só. Um arquivo maior que `partSize` vai em pedaços, um para cada URL de `parts`.
+
+### Fora do contêiner
+
 Para desenvolver fora do contêiner, com o Postgres, o RabbitMQ, o Redis e o S3 do `scyther-chart` de pé:
 
 ```sh
@@ -50,6 +93,10 @@ bun run dev
 | `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
 | `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
+| `GET /videos` | Lista os vídeos de quem está autenticado, do mais recente ao mais antigo. Aceita `limit`, `cursor` e `status`. Exige token. |
+| `GET /videos/:id` | Vídeo com o último progresso. Exige token. Responde 404 `VIDEO_NOT_FOUND`. |
+| `GET /videos/:id/download` | Redireciona (302) para o `.zip`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_READY`, 410 `EXPIRED`. |
+| `GET /videos/:id/thumbnail` | Redireciona (302) para a miniatura, com os mesmos erros do download. |
 
 ## Autenticação
 
@@ -103,6 +150,23 @@ ainda esteja em `PENDING_UPLOAD`.
 | Tamanho diferente do declarado | 422 `SIZE_MISMATCH` | vai para `FAILED`, e o source é apagado |
 | Partes que o S3 não reconhece | 422 `VALIDATION_ERROR` | continua em `PENDING_UPLOAD` |
 | Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` | — |
+
+## Consulta e download
+
+`GET /videos` responde `{ items, nextCursor }`. O `limit` vai de 1 a 100 (padrão 20) e o `status` filtra
+por um status. Para a página seguinte, envie o `nextCursor` em `cursor`, com o mesmo `status`; na última
+página ele é `null`. A paginação é por posição (`created_at`, `id`), então um vídeo novo não desloca as
+páginas seguintes. O cursor é opaco, e um inválido responde 422 `VALIDATION_ERROR`.
+
+Além dos dados do envio, o vídeo traz, quando existem, `expiresAt`, o resultado (`frameCount`,
+`durationSeconds` e `zipSizeBytes`) e o motivo da falha (`error: { code, message }`).
+
+`GET /videos/:id` acrescenta `progress: { percent, updatedAt }`, lido da chave `video:{id}:progress` que o
+worker grava no Redis. Sem progresso guardado, ou sem resposta do Redis em 1 s, o campo não vem.
+
+`/download` e `/thumbnail` respondem 302 para uma URL pré-assinada de 5 minutos, com o host de
+`S3_PUBLIC_ENDPOINT`. Um vídeo `COMPLETED` com `expiresAt` vencido já responde 410 `EXPIRED`, mesmo antes
+de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 
 ## Publicação dos pedidos
 
@@ -167,11 +231,11 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
-relógio, outbox, publicador AMQP, Redis e publicador de status) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+relógio, outbox, publicador AMQP, Redis, leitor de progresso e publicador de status) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 

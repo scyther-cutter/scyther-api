@@ -6,7 +6,9 @@ export type ErrorCode =
   | 'TOO_LARGE'
   | 'VIDEO_NOT_FOUND'
   | 'UPLOAD_EXPIRED'
-  | 'SIZE_MISMATCH';
+  | 'SIZE_MISMATCH'
+  | 'NOT_READY'
+  | 'EXPIRED';
 
 export class AppError extends Error {
   constructor(
@@ -19,3 +21,6 @@ export class AppError extends Error {
 
 export const unauthorized = () =>
   new AppError('UNAUTHORIZED', 'Sessão inválida ou expirada.');
+
+export const videoNotFound = () =>
+  new AppError('VIDEO_NOT_FOUND', 'Vídeo não encontrado.');
