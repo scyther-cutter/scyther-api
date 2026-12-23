@@ -9,6 +9,9 @@ const statusByCode: Record<ErrorCode, number> = {
   INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
   UNAUTHORIZED: HttpStatus.UNAUTHORIZED,
   TOO_LARGE: HttpStatus.PAYLOAD_TOO_LARGE,
+  VIDEO_NOT_FOUND: HttpStatus.NOT_FOUND,
+  UPLOAD_EXPIRED: HttpStatus.CONFLICT,
+  SIZE_MISMATCH: HttpStatus.UNPROCESSABLE_ENTITY,
 };
 
 const errorBody = (code: string, message: string) => ({

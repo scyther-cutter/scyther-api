@@ -7,7 +7,27 @@ export type PresignPartsInput = {
   expiresInSeconds: number;
 };
 
+export type CompletedPart = { partNumber: number; etag: string };
+
+export type CompleteMultipartUploadInput = {
+  key: string;
+  uploadId: string;
+  parts: CompletedPart[];
+};
+
+export type CompletionResult =
+  | 'completed'
+  | 'upload-not-found'
+  | 'invalid-parts';
+
+export type StoredObject = { sizeBytes: number; lastModified: Date };
+
 export interface ObjectStorage {
   startMultipartUpload(key: string, contentType: string): Promise<string>;
   presignParts(input: PresignPartsInput): Promise<UploadPart[]>;
+  completeMultipartUpload(
+    input: CompleteMultipartUploadInput,
+  ): Promise<CompletionResult>;
+  findObject(key: string): Promise<StoredObject | undefined>;
+  deleteObject(key: string): Promise<void>;
 }

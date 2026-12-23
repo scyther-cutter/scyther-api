@@ -136,6 +136,12 @@ test('GET /docs/json documents the auth and video routes', async () => {
     ...jsonBodyWith('filename', 'sizeBytes', 'contentType'),
     responses: { '201': {}, '401': {}, '413': {}, '422': {} },
   });
+  expect(document.paths['/videos/{id}/complete']?.post).toMatchObject({
+    tags: ['Videos'],
+    security: [{ bearerAuth: [] }],
+    ...jsonBodyWith('parts'),
+    responses: { '200': {}, '401': {}, '404': {}, '409': {}, '422': {} },
+  });
   expect(document.components).toMatchObject({
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
