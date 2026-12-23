@@ -8,15 +8,13 @@ import {
 } from '@opentelemetry/api';
 import { Elysia } from 'elysia';
 
-const tracer = trace.getTracer('scyther-api');
-
 export function traceRequests(handle: (request: Request) => Promise<Response>) {
   return (request: Request): Promise<Response> => {
     const parent = propagation.extract(
       ROOT_CONTEXT,
       Object.fromEntries(request.headers),
     );
-    const span = tracer.startSpan(
+    const span = trace.getTracer('scyther-api').startSpan(
       request.method,
       {
         kind: SpanKind.SERVER,
