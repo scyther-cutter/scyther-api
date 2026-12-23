@@ -54,7 +54,7 @@ describe('migrate', () => {
   });
 
   test('applies each migration only once', async () => {
-    expect(await migrate(sql)).toHaveLength(4);
+    expect(await migrate(sql)).toHaveLength(5);
     expect(await migrate(sql)).toEqual([]);
   });
 
@@ -65,7 +65,7 @@ describe('migrate', () => {
       migrate(sql),
     ]);
 
-    expect(results.flat()).toHaveLength(4);
+    expect(results.flat()).toHaveLength(5);
   });
 
   test('rolls everything back when a migration fails', async () => {
@@ -110,6 +110,14 @@ describe('videos table', () => {
     const [row] = await sql`INSERT INTO videos ${sql(video)} RETURNING status`;
     return row.status;
   }
+
+  test('counts reprocessings from zero', async () => {
+    await insertVideo({ upload_id: 'upload-1' });
+
+    expect(await sql`SELECT upload_id, reprocess_count FROM videos`).toEqual([
+      { upload_id: 'upload-1', reprocess_count: 0 },
+    ]);
+  });
 
   test('starts as PENDING_UPLOAD', async () => {
     expect(await insertVideo()).toBe('PENDING_UPLOAD');
