@@ -31,7 +31,10 @@ export class GetVideoFileUrlUseCase {
 
     const key = file === 'zip' ? video.zipKey : video.thumbnailKey;
     if (video.status !== 'COMPLETED' || !key) {
-      throw new AppError('NOT_READY', 'Este vídeo ainda não está pronto.');
+      throw new AppError(
+        'NOT_READY',
+        'Só é possível baixar um vídeo concluído.',
+      );
     }
     return this.objectStorage.presignDownload(key, urlLifetimeSeconds);
   }

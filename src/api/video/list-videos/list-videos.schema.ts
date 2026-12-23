@@ -10,11 +10,11 @@ export const listVideosSchema = {
     tags: ['Videos'],
     summary: 'List videos',
     description:
-      'Lista os vídeos de quem está autenticado, do mais recente ao mais antigo. Para a página seguinte, repita a chamada com o nextCursor em cursor e o mesmo status. Na última página, nextCursor é null.',
+      'Lista os vídeos de quem está autenticado, do mais recente ao mais antigo, 20 por página se limit não vier. Para a página seguinte, repita a chamada com o nextCursor em cursor e o mesmo status. Na última página, nextCursor é null.',
     security: [{ bearerAuth: [] }],
   },
   query: t.Object({
-    limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, default: 20 })),
+    limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
     cursor: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
     status: t.Optional(videoStatusSchema),
   }),

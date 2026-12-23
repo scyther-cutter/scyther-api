@@ -12,12 +12,14 @@ import type {
 } from '@/application/ports/message-publisher';
 import type { Outbox, PublishBatch } from '@/application/ports/outbox';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
+import type { ProgressStore } from '@/application/ports/progress-store';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { TokenService } from '@/application/ports/token-service';
 import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 import type { Video } from '@/domain/video/entities/video';
+import type { Progress } from '@/domain/video/value-objects/progress';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
   ChangeVideo,
@@ -189,6 +191,14 @@ export class FakeStatusPublisher implements StatusPublisher {
 
   async publish(video: Video) {
     this.published.push(video);
+  }
+}
+
+export class InMemoryProgressStore implements ProgressStore {
+  readonly progress = new Map<string, Progress>();
+
+  async findLatest(videoId: string) {
+    return this.progress.get(videoId);
   }
 }
 
