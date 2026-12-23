@@ -2,11 +2,13 @@ import type {
   MessagePublisher,
   OutgoingMessage,
 } from '@/application/ports/message-publisher';
+import logger from '@lucas-pmelo/logger';
 import amqp, { type ChannelModel, type ConfirmChannel } from 'amqplib';
 
 const exchange = 'scyther.events';
 
 type Session = {
+  blocked: boolean;
   connection: ChannelModel;
   channel: ConfirmChannel;
   unroutable: Set<string>;
@@ -17,6 +19,9 @@ export type AmqpMessagePublisherOptions = {
   timeoutMs: number;
 };
 
+const logAmqpError = (error: Error) =>
+  logger.warn({ message: 'RabbitMQ connection failed', error: String(error) });
+
 export class AmqpMessagePublisher implements MessagePublisher {
   private session?: Promise<Session>;
 
@@ -26,7 +31,7 @@ export class AmqpMessagePublisher implements MessagePublisher {
     const session = this.currentSession();
     const { promise: expired, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
-      this.discard(session);
+      void this.discardUnlessBlocked(session);
       reject(
         new Error(`Message ${message.body.messageId} not confirmed in time`),
       );
@@ -43,9 +48,11 @@ export class AmqpMessagePublisher implements MessagePublisher {
   }
 
   async close(): Promise<void> {
-    const session = await this.session?.catch(() => undefined);
+    const closing = this.session
+      ?.then(({ connection }) => connection.close())
+      .catch(() => {});
     this.session = undefined;
-    await session?.connection.close();
+    await Promise.race([closing, Bun.sleep(this.options.timeoutMs)]);
   }
 
   private currentSession(): Promise<Session> {
@@ -61,7 +68,11 @@ export class AmqpMessagePublisher implements MessagePublisher {
     if (this.session === session) this.session = undefined;
   }
 
-  private discard(session: Promise<Session>) {
+  private async discardUnlessBlocked(session: Promise<Session>) {
+    const opened = await Promise.race([session, undefined]).catch(
+      () => undefined,
+    );
+    if (opened?.blocked) return;
     this.forget(session);
     session.then(({ connection }) => connection.close()).catch(() => {});
   }
@@ -70,27 +81,41 @@ export class AmqpMessagePublisher implements MessagePublisher {
     const connection = await amqp.connect(this.options.url, {
       timeout: this.options.timeoutMs,
     });
-    connection.on('error', () => {});
+    connection.on('error', logAmqpError);
     connection.on('close', onClose);
 
     const channel = await connection.createConfirmChannel();
-    const unroutable = new Set<string>();
-    channel.on('error', () => {});
+    const session: Session = {
+      blocked: false,
+      connection,
+      channel,
+      unroutable: new Set(),
+    };
+    connection.on('blocked', () => {
+      session.blocked = true;
+    });
+    connection.on('unblocked', () => {
+      session.blocked = false;
+    });
+    channel.on('error', logAmqpError);
     channel.on('close', () => {
       onClose();
       connection.close().catch(() => {});
     });
     channel.on('return', ({ properties }) => {
-      unroutable.add(properties.messageId);
+      session.unroutable.add(properties.messageId);
     });
 
-    return { connection, channel, unroutable };
+    return session;
   }
 
   private send(
-    { channel, unroutable }: Session,
+    { blocked, channel, unroutable }: Session,
     { routingKey, body, headers }: OutgoingMessage,
   ): Promise<void> {
+    if (blocked) {
+      return Promise.reject(new Error('RabbitMQ is blocking publishers'));
+    }
     const { messageId, type, correlationId } = body;
 
     return new Promise((resolve, reject) => {

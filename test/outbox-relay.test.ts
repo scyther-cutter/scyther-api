@@ -1,5 +1,7 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test';
+import logger from '@lucas-pmelo/logger';
 import amqp, { type GetMessage } from 'amqplib';
+import type { SQL } from 'bun';
 import { processVideoCommand } from '@/domain/video/messages/process-video-command';
 import { startTracing } from '@/observability/tracing';
 import { createTestApp } from './support/app';
@@ -10,7 +12,6 @@ import { videoClient } from './support/video-client';
 import { waitFor } from './support/wait-for';
 
 const { app, broker, request } = await createTestApp();
-const { app: replica } = await createTestApp();
 const stack = await startStack();
 const { sql } = await import('@/container');
 const { uploadedVideo, complete } = videoClient(request);
@@ -21,7 +22,7 @@ const channel = await connection.createChannel();
 const { queue } = await channel.assertQueue('', { exclusive: true });
 await channel.bindQueue(queue, 'scyther.events', 'cmd.video.process');
 
-afterEach(() => Promise.all([app.stop(), replica.stop()]));
+afterEach(() => app.stop());
 afterAll(async () => {
   await connection.close();
   await tracing.shutdown();
@@ -44,10 +45,10 @@ async function receivedFor(videoId: string) {
 const firstFor = (videoId: string) =>
   waitFor(async () => (await receivedFor(videoId))[0] ?? false);
 
-async function addToOutbox(routingKey = 'cmd.video.process') {
+async function addToOutbox(routingKey = 'cmd.video.process', db: SQL = sql) {
   const video = aVideo({ id: crypto.randomUUID() });
   const command = processVideoCommand(video, 'grace@example.com', new Date());
-  await sql`
+  await db`
     INSERT INTO outbox (id, message_id, routing_key, payload)
     VALUES (
       ${Bun.randomUUIDv7()}, ${command.messageId}, ${routingKey},
@@ -55,6 +56,29 @@ async function addToOutbox(routingKey = 'cmd.video.process') {
     )
   `;
   return video.id;
+}
+
+async function startReplica() {
+  const port = await freePort();
+  const process = Bun.spawn(['bun', 'src/main.ts'], {
+    env: { ...Bun.env, PORT: String(port) },
+    stdout: 'pipe',
+  });
+  const output = new Response(process.stdout).text();
+  await waitFor(() =>
+    fetch(`http://localhost:${port}/ready`).then(
+      ({ ok }) => ok,
+      () => false,
+    ),
+  );
+  return { process, output };
+}
+
+async function freePort() {
+  const server = Bun.serve({ port: 0, fetch: () => new Response() });
+  const { port } = server;
+  await server.stop();
+  return port;
 }
 
 async function pendingMessages() {
@@ -98,16 +122,32 @@ describe('outbox relay', () => {
   });
 
   test('publishes each request once with two replicas running', async () => {
-    const videoIds = await Promise.all(
-      Array.from({ length: 300 }, () => addToOutbox()),
-    );
+    const replica = await startReplica();
+    const info = spyOn(logger, 'info');
 
-    app.start();
-    replica.start();
-    await drained();
+    try {
+      app.start();
+      const videoIds = await sql.begin((tx) =>
+        Promise.all(
+          Array.from({ length: 1000 }, () =>
+            addToOutbox('cmd.video.process', tx),
+          ),
+        ),
+      );
+      await drained();
 
-    const deliveries = await Promise.all(videoIds.map(receivedFor));
-    expect(deliveries.every((messages) => messages.length === 1)).toBe(true);
+      const deliveries = await Promise.all(videoIds.map(receivedFor));
+      expect(deliveries.every((messages) => messages.length === 1)).toBe(true);
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Outbox messages published' }),
+      );
+    } finally {
+      info.mockRestore();
+      replica.process.kill('SIGTERM');
+    }
+
+    expect(await replica.process.exited).toBe(0);
+    expect(await replica.output).toContain('Outbox messages published');
   });
 
   test('keeps the request while the broker is down and publishes it later', async () => {
@@ -129,6 +169,35 @@ describe('outbox relay', () => {
       await broker.up().catch(() => {});
     }
   });
+
+  test('reconnects when the broker stops answering', async () => {
+    app.start();
+    await firstFor(await addToOutbox());
+    broker.freezeOpenConnections();
+
+    await firstFor(await addToOutbox());
+    await drained();
+  });
+
+  test('does not pile up copies while the broker refuses publishers', async () => {
+    app.start();
+    await firstFor(await addToOutbox());
+    await stack.rabbitmqctl('set_vm_memory_high_watermark', '0');
+
+    try {
+      const videoId = await addToOutbox();
+      await Bun.sleep(5000);
+      expect(await pendingMessages()).toBe(1);
+
+      await stack.rabbitmqctl('set_vm_memory_high_watermark', '0.6');
+      await firstFor(videoId);
+      await drained();
+      await Bun.sleep(500);
+      expect((await receivedFor(videoId)).length).toBeLessThanOrEqual(2);
+    } finally {
+      await stack.rabbitmqctl('set_vm_memory_high_watermark', '0.6');
+    }
+  }, 20_000);
 
   test('keeps a message that no queue receives and publishes the others', async () => {
     await addToOutbox('cmd.video.unknown');

@@ -21,6 +21,7 @@ async function load() {
   });
   amqpUrl.host = `127.0.0.1:${broker.port}`;
   process.env.AMQP_URL = amqpUrl.toString();
+  process.env.AMQP_PUBLISH_TIMEOUT_MS = '1000';
   process.env.OUTBOX_POLL_INTERVAL_MS = '50';
   const { createApp } = await import('@/app');
   return { createApp, broker };

@@ -28,7 +28,7 @@ export const outbox = new PostgresOutbox(sql);
 
 export const messagePublisher = new AmqpMessagePublisher({
   url: config.amqpUrl,
-  timeoutMs: 5000,
+  timeoutMs: config.amqpPublishTimeoutMs,
 });
 
 export const objectStorage = new S3ObjectStorage({

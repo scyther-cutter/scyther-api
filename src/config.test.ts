@@ -15,6 +15,7 @@ describe('loadConfig', () => {
     expect(loadConfig(required)).toEqual({
       databaseUrl,
       amqpUrl: 'amqp://localhost:5672',
+      amqpPublishTimeoutMs: 5000,
       outboxPollIntervalMs: 1000,
       port: 3000,
       jwtSecret,

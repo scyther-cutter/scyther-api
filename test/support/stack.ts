@@ -21,6 +21,7 @@ export type Stack = {
   redisUrl: string;
   s3: S3Settings;
   createDatabase(): Promise<string>;
+  rabbitmqctl(...args: string[]): Promise<void>;
 };
 
 let started: Promise<Stack> | undefined;
@@ -78,6 +79,10 @@ async function start(): Promise<Stack> {
     redisUrl: `redis://${redis.getHost()}:${redis.getMappedPort(6379)}`,
     s3: s3Settings,
     createDatabase: () => createDatabase(postgresUrl),
+    async rabbitmqctl(...args) {
+      const { exitCode, output } = await rabbit.exec(['rabbitmqctl', ...args]);
+      if (exitCode !== 0) throw new Error(output);
+    },
   };
 }
 
