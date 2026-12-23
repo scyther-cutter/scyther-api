@@ -35,6 +35,6 @@ services:
       api-migrate:
         condition: service_completed_successfully
       rabbitmq:
-        condition: service_healthy
+        condition: service_started
       s3-init:
         condition: service_completed_successfully

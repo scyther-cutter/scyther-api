@@ -13,9 +13,9 @@ export const validVideo = {
   contentType: 'video/mp4',
 };
 
-type Request = (path: string, init?: RequestInit) => Promise<Response>;
+type SendRequest = (path: string, init?: RequestInit) => Promise<Response>;
 
-export function videoClient(request: Request) {
+export function videoClient(request: SendRequest) {
   const post = (
     path: string,
     body: unknown,

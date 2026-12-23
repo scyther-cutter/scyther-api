@@ -9,6 +9,7 @@ const schema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     AMQP_URL: z.url({ protocol: /^amqps?$/ }),
+    AMQP_PUBLISH_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
     OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
@@ -40,6 +41,7 @@ const schema = z
 export type Config = {
   databaseUrl: string;
   amqpUrl: string;
+  amqpPublishTimeoutMs: number;
   outboxPollIntervalMs: number;
   port: number;
   jwtSecret: string;
@@ -66,6 +68,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     databaseUrl: values.DATABASE_URL,
     amqpUrl: values.AMQP_URL,
+    amqpPublishTimeoutMs: values.AMQP_PUBLISH_TIMEOUT_MS,
     outboxPollIntervalMs: values.OUTBOX_POLL_INTERVAL_MS,
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,

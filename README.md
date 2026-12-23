@@ -112,8 +112,10 @@ depois do confirm do RabbitMQ. Com a outbox vazia, o relay espera `OUTBOX_POLL_I
 
 A linha continua pendente, e é tentada de novo no próximo intervalo, quando:
 
-- o broker está fora do ar, recusa a mensagem ou não confirma em 5 s (a conexão é descartada e aberta
-  de novo na tentativa seguinte);
+- o broker está fora do ar, recusa a mensagem ou não confirma em `AMQP_PUBLISH_TIMEOUT_MS` (a conexão é
+  descartada e reaberta no intervalo seguinte);
+- o broker bloqueia quem publica, por alarme de memória ou disco. A conexão fica aberta e nada é enviado
+  até ele liberar, para não acumular cópias do mesmo pedido;
 - nenhuma fila recebe a routing key. A mensagem vai com `mandatory`, porque o RabbitMQ confirma até o
   que ele descarta por falta de fila.
 
@@ -145,7 +147,7 @@ os controllers e casos de uso a partir delas. As classes não importam o contain
 unitários poderem injetar fakes.
 
 Os testes de integração entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
-uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL`, `JWT_SECRET` e as `S3_*` e só
+uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL`, `JWT_SECRET`, as `S3_*` e as do RabbitMQ e só
 então importa a aplicação. A aplicação fala com o RabbitMQ por um proxy TCP, que os testes derrubam para simular a
 queda do broker. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
 `make sync-fixtures`.
@@ -176,6 +178,7 @@ Não edite uma migration que já está na `main`; crie outra.
 |---|---|---|
 | `DATABASE_URL` | obrigatória | |
 | `AMQP_URL` | obrigatória | `amqp://` ou `amqps://`. A topologia é a do `scyther-chart`; a API não cria filas. |
+| `AMQP_PUBLISH_TIMEOUT_MS` | `5000` | Prazo para o RabbitMQ confirmar cada mensagem. |
 | `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
