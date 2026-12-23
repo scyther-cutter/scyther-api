@@ -1,3 +1,4 @@
+import { outbox } from '@/container';
 import { errors } from '@/api/middleware/errors';
 import { accessLog } from '@/observability/access-log';
 import { routeSpanName } from '@/observability/http-tracing';
@@ -13,7 +14,7 @@ import { videoRoutes } from './video/video.routes';
 export function createServer() {
   return new Elysia()
     .use(accessLog(logger))
-    .use(metrics())
+    .use(metrics({ countPendingMessages: () => outbox.countPending() }))
     .use(routeSpanName())
     .use(errors())
     .use(

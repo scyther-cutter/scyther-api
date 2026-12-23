@@ -1,12 +1,18 @@
+import logger from '@lucas-pmelo/logger';
 import {
   collectDefaultMetrics,
   Counter,
+  Gauge,
   Histogram,
   Registry,
 } from 'prom-client';
 import { Elysia } from 'elysia';
 
-export function metrics() {
+export type MetricsSources = {
+  countPendingMessages(): Promise<number>;
+};
+
+export function metrics({ countPendingMessages }: MetricsSources) {
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
 
@@ -22,6 +28,22 @@ export function metrics() {
     help: 'HTTP request duration in seconds.',
     labelNames,
     registers: [registry],
+  });
+  new Gauge({
+    name: 'scyther_api_outbox_pending_messages',
+    help: 'Outbox messages waiting to be published.',
+    registers: [registry],
+    async collect() {
+      try {
+        this.set(await countPendingMessages());
+      } catch (error) {
+        logger.warn({
+          message: 'Outbox could not be counted',
+          error: String(error),
+        });
+        this.set(Number.NaN);
+      }
+    },
   });
   const startTimes = new WeakMap<Request, number>();
 

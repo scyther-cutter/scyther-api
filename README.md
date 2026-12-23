@@ -5,8 +5,8 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
-conta do usuário (cadastro, login e `/me`) e o upload do vídeo direto ao S3, da criação à
-confirmação. O pedido de processamento já é gravado na outbox, mas ainda não é publicado.
+conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
+confirmação, e a publicação dos pedidos de processamento no RabbitMQ.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -19,10 +19,17 @@ Pré-requisitos: Bun 1.4 e Docker. O `scyther-chart` precisa estar clonado ao la
 docker compose up --build api
 ```
 
-O compose sobe o Postgres e o S3 local (RustFS), cria o bucket, aplica as migrations e inicia a API
+O compose sobe o Postgres, o RabbitMQ e o S3 local (RustFS), cria o bucket, aplica as migrations e inicia a API
 em http://localhost:3000.
 
-Para desenvolver fora do contêiner, com o Postgres e o S3 do `scyther-chart` de pé:
+Para processar os vídeos, suba também o worker, pelo compose do repositório dele. Os dois usam o mesmo
+projeto e dividem a infraestrutura:
+
+```sh
+docker compose -f ../scyther-worker/compose.yaml up --build worker
+```
+
+Para desenvolver fora do contêiner, com o Postgres, o RabbitMQ e o S3 do `scyther-chart` de pé:
 
 ```sh
 cp .env.example .env
@@ -96,6 +103,27 @@ ainda esteja em `PENDING_UPLOAD`.
 | Partes que o S3 não reconhece | 422 `VALIDATION_ERROR` | continua em `PENDING_UPLOAD` |
 | Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` | — |
 
+## Publicação dos pedidos
+
+Um relay roda em loop dentro da própria app e publica as linhas pendentes da `outbox` na exchange
+`scyther.events`, em lotes de 100. Cada lote é uma transação com `FOR UPDATE SKIP LOCKED`, então
+várias réplicas publicam ao mesmo tempo sem disputar a mesma linha. O `published_at` só é gravado
+depois do confirm do RabbitMQ. Com a outbox vazia, o relay espera `OUTBOX_POLL_INTERVAL_MS`.
+
+A linha continua pendente, e é tentada de novo no próximo intervalo, quando:
+
+- o broker está fora do ar, recusa a mensagem ou não confirma em 5 s (a conexão é descartada e aberta
+  de novo na tentativa seguinte);
+- nenhuma fila recebe a routing key. A mensagem vai com `mandatory`, porque o RabbitMQ confirma até o
+  que ele descarta por falta de fila.
+
+A entrega é *at-least-once*: se a API cair entre o confirm e o commit, o pedido sai de novo com o mesmo
+`message_id`. No SIGTERM, a app termina o lote em andamento antes de sair. O `/ready` não depende do
+RabbitMQ, porque a API continua aceitando uploads sem ele.
+
+A métrica `scyther_api_outbox_pending_messages` mostra as linhas pendentes. O valor vem do banco, então
+é o mesmo em todas as réplicas: use `max`, não `sum`. Sem acesso ao banco, ela vira `NaN`.
+
 ## Testes
 
 ```sh
@@ -108,17 +136,18 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o relay da outbox, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
-As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token e
-relógio) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
+relógio, outbox e publicador AMQP) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 
 Os testes de integração entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
 uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL`, `JWT_SECRET` e as `S3_*` e só
-então importa a aplicação. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
+então importa a aplicação. A aplicação fala com o RabbitMQ por um proxy TCP, que os testes derrubam para simular a
+queda do broker. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
 `make sync-fixtures`.
 
 A formatação é do oxfmt (`.oxfmtrc.json`, com aspas simples). No VS Code, o `.vscode/settings.json`
@@ -146,6 +175,8 @@ Não edite uma migration que já está na `main`; crie outra.
 | Variável | Padrão | |
 |---|---|---|
 | `DATABASE_URL` | obrigatória | |
+| `AMQP_URL` | obrigatória | `amqp://` ou `amqps://`. A topologia é a do `scyther-chart`; a API não cria filas. |
+| `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
 | `JWT_TTL_SECONDS` | `3600` | Validade do token. |

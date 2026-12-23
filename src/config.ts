@@ -8,6 +8,8 @@ const optional = <T extends z.ZodType>(value: T) =>
 const schema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    AMQP_URL: z.url({ protocol: /^amqps?$/ }),
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
     JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
@@ -37,6 +39,8 @@ const schema = z
 
 export type Config = {
   databaseUrl: string;
+  amqpUrl: string;
+  outboxPollIntervalMs: number;
   port: number;
   jwtSecret: string;
   jwtTtlSeconds: number;
@@ -61,6 +65,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const { S3_ACCESS_KEY, S3_SECRET_KEY, ...values } = parsed.data;
   return {
     databaseUrl: values.DATABASE_URL,
+    amqpUrl: values.AMQP_URL,
+    outboxPollIntervalMs: values.OUTBOX_POLL_INTERVAL_MS,
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,
     jwtTtlSeconds: values.JWT_TTL_SECONDS,
