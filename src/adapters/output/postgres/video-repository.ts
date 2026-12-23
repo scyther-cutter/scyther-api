@@ -5,6 +5,7 @@ import type {
 } from '@/domain/video/entities/video';
 import type {
   ChangeVideo,
+  ListOwnedVideos,
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
@@ -87,6 +88,19 @@ export class PostgresVideoRepository implements VideoRepository {
       SELECT * FROM videos WHERE id = ${id} AND user_id = ${userId}
     `;
     return row && toVideo(row);
+  }
+
+  async listOwned(query: ListOwnedVideos): Promise<Video[]> {
+    const { userId, status, after, limit } = query;
+    const rows: VideoRow[] = await this.sql`
+      SELECT * FROM videos
+      WHERE user_id = ${userId}
+        ${status ? this.sql`AND status = ${status}` : this.sql``}
+        ${after ? this.sql`AND (created_at, id) < (${after.createdAt}, ${after.id}::uuid)` : this.sql``}
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${limit}
+    `;
+    return rows.map(toVideo);
   }
 
   applyTransition({ from, video, command }: VideoTransition): Promise<boolean> {

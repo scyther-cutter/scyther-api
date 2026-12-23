@@ -25,6 +25,7 @@ export type StoredObject = { sizeBytes: number; lastModified: Date };
 export interface ObjectStorage {
   startMultipartUpload(key: string, contentType: string): Promise<string>;
   presignParts(input: PresignPartsInput): Promise<UploadPart[]>;
+  presignDownload(key: string, expiresInSeconds: number): Promise<string>;
   completeMultipartUpload(
     input: CompleteMultipartUploadInput,
   ): Promise<CompletionResult>;

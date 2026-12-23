@@ -21,6 +21,7 @@ import type { Video } from '@/domain/video/entities/video';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
   ChangeVideo,
+  ListOwnedVideos,
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
@@ -87,6 +88,17 @@ export class InMemoryVideoRepository implements VideoRepository {
     );
   }
 
+  async listOwned({ userId, status, after, limit }: ListOwnedVideos) {
+    const position = ({ createdAt, id }: { createdAt: Date; id: string }) =>
+      `${createdAt.toISOString()} ${id}`;
+    return this.videos
+      .filter((video) => video.userId === userId)
+      .filter((video) => !status || video.status === status)
+      .filter((video) => !after || position(video) < position(after))
+      .toSorted((a, b) => (position(a) < position(b) ? 1 : -1))
+      .slice(0, limit);
+  }
+
   async applyTransition({ from, video, command }: VideoTransition) {
     const index = this.videos.findIndex(
       (stored) => stored.id === video.id && stored.status === from,
@@ -133,6 +145,10 @@ export class FakeObjectStorage implements ObjectStorage {
   async startMultipartUpload(key: string, contentType: string) {
     this.started.push({ key, contentType });
     return `upload-${this.started.length}`;
+  }
+
+  async presignDownload(key: string, expiresInSeconds: number) {
+    return `https://s3.test/${key}?expires=${expiresInSeconds}`;
   }
 
   async presignParts(input: PresignPartsInput) {

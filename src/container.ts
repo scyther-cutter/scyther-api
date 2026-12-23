@@ -7,6 +7,7 @@ import { PostgresUserRepository } from '@/adapters/output/postgres/user-reposito
 import { PostgresVideoRepository } from '@/adapters/output/postgres/video-repository';
 import { createS3Client } from '@/adapters/output/s3/s3-client';
 import { S3ObjectStorage } from '@/adapters/output/s3/s3-object-storage';
+import { RedisProgressStore } from '@/adapters/output/redis/redis-progress-store';
 import { RedisStatusPublisher } from '@/adapters/output/redis/redis-status-publisher';
 import { systemClock } from '@/adapters/output/clock/system-clock';
 import { loadConfig } from '@/config';
@@ -37,6 +38,8 @@ export const redis = new RedisClient(config.redisUrl, {
   enableOfflineQueue: false,
   maxRetries: 1_000_000,
 });
+
+export const progressStore = new RedisProgressStore({ redis, timeoutMs: 1000 });
 
 export const statusPublisher = new RedisStatusPublisher({
   redis,

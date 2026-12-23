@@ -10,6 +10,7 @@ import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   type S3Client,
   S3ServiceException,
@@ -68,6 +69,14 @@ export class S3ObjectStorage implements ObjectStorage {
           { expiresIn: input.expiresInSeconds },
         ),
       })),
+    );
+  }
+
+  presignDownload(key: string, expiresInSeconds: number): Promise<string> {
+    return getSignedUrl(
+      this.settings.presignClient,
+      new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }),
+      { expiresIn: expiresInSeconds },
     );
   }
 

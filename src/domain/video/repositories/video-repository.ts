@@ -1,5 +1,13 @@
 import type { Video, VideoStatus } from '@/domain/video/entities/video';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
+import type { VideoPosition } from '@/domain/video/value-objects/video-cursor';
+
+export type ListOwnedVideos = {
+  userId: string;
+  status?: VideoStatus;
+  after?: VideoPosition;
+  limit: number;
+};
 
 export type VideoTransition = {
   from: VideoStatus;
@@ -12,6 +20,7 @@ export type ChangeVideo = (video: Video | undefined) => Video | undefined;
 export interface VideoRepository {
   create(video: Video): Promise<void>;
   findOwned(id: string, userId: string): Promise<Video | undefined>;
+  listOwned(query: ListOwnedVideos): Promise<Video[]>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
   applyMessageOnce(
     messageId: string,
