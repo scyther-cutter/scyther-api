@@ -1,18 +1,55 @@
 import { z } from 'zod';
 
-const schema = z.object({
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  PORT: z.coerce.number().int().positive().default(3000),
-  JWT_SECRET: z.string().min(32),
-  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
-});
+const MiB = 1024 ** 2;
+
+const optional = <T extends z.ZodType>(value: T) =>
+  z.preprocess((raw) => (raw === '' ? undefined : raw), value.optional());
+
+const schema = z
+  .object({
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    PORT: z.coerce.number().int().positive().default(3000),
+    JWT_SECRET: z.string().min(32),
+    JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+    S3_BUCKET: z.string().min(1),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
+    S3_PUBLIC_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
+    S3_ACCESS_KEY: optional(z.string()),
+    S3_SECRET_KEY: optional(z.string()),
+    S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+    MAX_VIDEO_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(2048 * MiB),
+    UPLOAD_PART_BYTES: z.coerce
+      .number()
+      .int()
+      .min(5 * MiB)
+      .default(16 * MiB),
+    OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+  })
+  .refine((env) => !env.S3_ACCESS_KEY === !env.S3_SECRET_KEY, {
+    message: 'S3_ACCESS_KEY and S3_SECRET_KEY must be set together',
+    path: ['S3_SECRET_KEY'],
+  });
 
 export type Config = {
   databaseUrl: string;
   port: number;
   jwtSecret: string;
   jwtTtlSeconds: number;
+  s3: {
+    endpoint?: string;
+    region: string;
+    forcePathStyle: boolean;
+    credentials?: { accessKeyId: string; secretAccessKey: string };
+  };
+  s3PublicEndpoint?: string;
+  s3Bucket: string;
+  maxVideoBytes: number;
+  uploadPartBytes: number;
   otlpEndpoint?: string;
 };
 
@@ -21,11 +58,25 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (!parsed.success) {
     throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   }
+  const { S3_ACCESS_KEY, S3_SECRET_KEY, ...values } = parsed.data;
   return {
-    databaseUrl: parsed.data.DATABASE_URL,
-    port: parsed.data.PORT,
-    jwtSecret: parsed.data.JWT_SECRET,
-    jwtTtlSeconds: parsed.data.JWT_TTL_SECONDS,
-    otlpEndpoint: parsed.data.OTEL_EXPORTER_OTLP_ENDPOINT,
+    databaseUrl: values.DATABASE_URL,
+    port: values.PORT,
+    jwtSecret: values.JWT_SECRET,
+    jwtTtlSeconds: values.JWT_TTL_SECONDS,
+    s3: {
+      endpoint: values.S3_ENDPOINT,
+      region: values.S3_REGION,
+      forcePathStyle: values.S3_FORCE_PATH_STYLE,
+      credentials:
+        S3_ACCESS_KEY && S3_SECRET_KEY
+          ? { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY }
+          : undefined,
+    },
+    s3PublicEndpoint: values.S3_PUBLIC_ENDPOINT ?? values.S3_ENDPOINT,
+    s3Bucket: values.S3_BUCKET,
+    maxVideoBytes: values.MAX_VIDEO_BYTES,
+    uploadPartBytes: values.UPLOAD_PART_BYTES,
+    otlpEndpoint: values.OTEL_EXPORTER_OTLP_ENDPOINT,
   };
 }

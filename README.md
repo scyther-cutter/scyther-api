@@ -4,8 +4,8 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 (Bun + Elysia). É o único serviço que acessa o PostgreSQL.
 
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
-aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração) e a
-conta do usuário: cadastro, login e `/me`.
+aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
+conta do usuário (cadastro, login e `/me`) e a criação do vídeo com upload direto ao S3.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -18,9 +18,10 @@ Pré-requisitos: Bun 1.4 e Docker. O `scyther-chart` precisa estar clonado ao la
 docker compose up --build api
 ```
 
-O compose sobe o Postgres, aplica as migrations e inicia a API em http://localhost:3000.
+O compose sobe o Postgres e o S3 local (RustFS), cria o bucket, aplica as migrations e inicia a API
+em http://localhost:3000.
 
-Para desenvolver fora do contêiner, com o Postgres do `scyther-chart` de pé:
+Para desenvolver fora do contêiner, com o Postgres e o S3 do `scyther-chart` de pé:
 
 ```sh
 cp .env.example .env
@@ -38,6 +39,7 @@ bun run dev
 | `POST /auth/register` | Cria a conta com `name`, `email` e `password`. Responde 201, ou 409 `EMAIL_TAKEN`. |
 | `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. |
 | `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
+| `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
 
 ## Autenticação
 
@@ -57,6 +59,22 @@ Erros saem sempre como `{ "error": { "code", "message" } }`, com `code` estável
 `message` em português. O log de acesso registra método, caminho, status e duração, nunca a query
 string nem o header `Authorization`.
 
+## Upload
+
+`POST /videos` recebe `filename` (1 a 255 caracteres), `sizeBytes`, `contentType` (`video/*`), `fps`
+(0.1 a 5, padrão 1) e `frameFormat` (`PNG` ou `JPEG`, padrão `JPEG`). Responde 201 com o vídeo em
+`PENDING_UPLOAD` e `upload: { partSize, parts: [{ partNumber, url }] }`.
+
+O upload é sempre multipart, mesmo com uma parte só. O cliente envia cada pedaço de `partSize` bytes
+(o último pode ser menor) num `PUT` para a URL da parte e guarda o `ETag` da resposta. As URLs valem
+15 minutos. O arquivo vai para `uploads/{userId}/{videoId}/source`; o nome original só é guardado no
+banco e nunca entra na chave.
+
+A URL pré-assinada é assinada com o host, então a API usa dois clientes S3: um fala com
+`S3_ENDPOINT` e o outro só assina, com `S3_PUBLIC_ENDPOINT`. No compose, a API acessa `s3:9000` e o
+navegador recebe URLs de `localhost:9000`. Os dois clientes só calculam checksum quando o S3 exige,
+porque o SDK incluiria na URL o CRC32 de um corpo vazio e o S3 recusaria a parte.
+
 ## Testes
 
 ```sh
@@ -69,16 +87,16 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, casos de uso, controllers, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
-As instâncias únicas (configuração, conexão com o Postgres, repositório, hasher, serviço de token e
+As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token e
 relógio) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 
 Os testes de integração entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
-uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL` e `JWT_SECRET` e só
+uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL`, `JWT_SECRET` e as `S3_*` e só
 então importa a aplicação. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
 `make sync-fixtures`.
 
@@ -108,4 +126,12 @@ Não edite uma migration que já está na `main`; crie outra.
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
 | `JWT_TTL_SECONDS` | `3600` | Validade do token. |
+| `S3_BUCKET` | obrigatória | |
+| `S3_REGION` | `us-east-1` | |
+| `S3_ENDPOINT` | vazio (AWS) | `http://s3:9000` no compose. |
+| `S3_PUBLIC_ENDPOINT` | igual ao `S3_ENDPOINT` | Host das URLs pré-assinadas, como o navegador o enxerga. |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | vazio | As duas juntas ou nenhuma. Sem elas, valem as credenciais padrão do SDK. |
+| `S3_FORCE_PATH_STYLE` | `false` | `true` para o RustFS. |
+| `MAX_VIDEO_BYTES` | `2147483648` (2 GiB) | Acima disso, 413 `TOO_LARGE`. |
+| `UPLOAD_PART_BYTES` | `16777216` (16 MiB) | Tamanho de cada parte; o S3 exige pelo menos 5 MiB. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Endpoint OTLP/HTTP dos traces. Sem ele, os spans não são exportados. |

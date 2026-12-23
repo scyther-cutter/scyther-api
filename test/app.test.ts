@@ -98,7 +98,7 @@ test('an incoming traceparent becomes the parent of the route span', async () =>
   expect(span?.parentSpanContext?.spanId).toBe(parentSpanId);
 });
 
-test('GET /docs/json documents the auth routes', async () => {
+test('GET /docs/json documents the auth and video routes', async () => {
   const document = (await (await request('/docs/json')).json()) as {
     paths: Record<string, Record<string, unknown>>;
     components: unknown;
@@ -129,6 +129,12 @@ test('GET /docs/json documents the auth routes', async () => {
     tags: ['Auth'],
     security: [{ bearerAuth: [] }],
     responses: { '200': {}, '401': {} },
+  });
+  expect(document.paths['/videos']?.post).toMatchObject({
+    tags: ['Videos'],
+    security: [{ bearerAuth: [] }],
+    ...jsonBodyWith('filename', 'sizeBytes', 'contentType'),
+    responses: { '201': {}, '401': {}, '413': {}, '422': {} },
   });
   expect(document.components).toMatchObject({
     securitySchemes: {
