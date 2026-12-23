@@ -317,8 +317,13 @@ describe('worker events', () => {
       await database.up();
     }
 
+    const statusOnceReconnected = () =>
+      storedVideo(video.id).then(
+        ({ status }) => status,
+        () => undefined,
+      );
     await waitFor(
-      async () => (await storedVideo(video.id)).status === 'COMPLETED',
+      async () => (await statusOnceReconnected()) === 'COMPLETED',
       10_000,
     );
   }, 20_000);
