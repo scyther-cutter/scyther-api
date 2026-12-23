@@ -175,8 +175,12 @@ describe('outbox relay', () => {
     await firstFor(await addToOutbox());
     broker.freezeOpenConnections();
 
-    await firstFor(await addToOutbox());
-    await drained();
+    try {
+      await firstFor(await addToOutbox());
+      await drained();
+    } finally {
+      await broker.dropConnections();
+    }
   });
 
   test('does not pile up copies while the broker refuses publishers', async () => {

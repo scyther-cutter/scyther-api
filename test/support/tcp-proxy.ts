@@ -31,16 +31,24 @@ export async function startTcpProxy(target: { host: string; port: number }) {
   if (!address || typeof address === 'string') throw new Error('No TCP port');
   const { port } = address;
 
+  const up = () => listen(port);
+
+  async function down() {
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve()),
+    );
+    for (const socket of sockets) socket.destroy();
+    await closed;
+  }
+
   return {
     port,
-    async down() {
-      const closed = new Promise<void>((resolve) =>
-        server.close(() => resolve()),
-      );
-      for (const socket of sockets) socket.destroy();
-      await closed;
+    down,
+    up,
+    async dropConnections() {
+      await down();
+      await up();
     },
-    up: () => listen(port),
     freezeOpenConnections() {
       for (const socket of sockets) socket.pause();
     },
