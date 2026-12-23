@@ -4,6 +4,7 @@ import { CompleteUploadUseCase } from '@/application/use-cases/video/complete-up
 import {
   clock,
   objectStorage,
+  statusPublisher,
   tokenService,
   userRepository,
   videoRepository,
@@ -16,6 +17,7 @@ const controller = new CompleteUploadController(
     videoRepository,
     userRepository,
     objectStorage,
+    statusPublisher,
     clock,
   ),
 );

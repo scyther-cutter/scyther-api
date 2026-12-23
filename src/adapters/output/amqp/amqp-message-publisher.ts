@@ -3,7 +3,11 @@ import type {
   OutgoingMessage,
 } from '@/application/ports/message-publisher';
 import logger from '@lucas-pmelo/logger';
-import amqp, { type ChannelModel, type ConfirmChannel } from 'amqplib';
+import amqp, {
+  type ChannelModel,
+  type ConfirmChannel,
+  type Options,
+} from 'amqplib';
 
 const exchange = 'scyther.events';
 
@@ -12,6 +16,13 @@ type Session = {
   connection: ChannelModel;
   channel: ConfirmChannel;
   unroutable: Set<string>;
+};
+
+type Delivery = {
+  exchange: string;
+  routingKey: string;
+  content: Buffer;
+  options: Options.Publish & { messageId: string };
 };
 
 export type AmqpMessagePublisherOptions = {
@@ -27,19 +38,45 @@ export class AmqpMessagePublisher implements MessagePublisher {
 
   constructor(private readonly options: AmqpMessagePublisherOptions) {}
 
-  async publish(message: OutgoingMessage): Promise<void> {
+  publish({ routingKey, body, headers }: OutgoingMessage): Promise<void> {
+    const { messageId, type, correlationId } = body;
+    return this.deliver({
+      exchange,
+      routingKey,
+      content: Buffer.from(JSON.stringify(body)),
+      options: {
+        contentType: 'application/json',
+        messageId,
+        type,
+        correlationId,
+        headers,
+      },
+    });
+  }
+
+  sendToQueue(
+    queue: string,
+    content: Buffer,
+    options: Delivery['options'],
+  ): Promise<void> {
+    return this.deliver({ exchange: '', routingKey: queue, content, options });
+  }
+
+  private async deliver(delivery: Delivery): Promise<void> {
     const session = this.currentSession();
     const { promise: expired, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
       void this.discardUnlessBlocked(session);
       reject(
-        new Error(`Message ${message.body.messageId} not confirmed in time`),
+        new Error(
+          `Message ${delivery.options.messageId} not confirmed in time`,
+        ),
       );
     }, this.options.timeoutMs);
 
     try {
       await Promise.race([
-        session.then((opened) => this.send(opened, message)),
+        session.then((opened) => this.send(opened, delivery)),
         expired,
       ]);
     } finally {
@@ -111,27 +148,19 @@ export class AmqpMessagePublisher implements MessagePublisher {
 
   private send(
     { blocked, channel, unroutable }: Session,
-    { routingKey, body, headers }: OutgoingMessage,
+    { exchange, routingKey, content, options }: Delivery,
   ): Promise<void> {
     if (blocked) {
       return Promise.reject(new Error('RabbitMQ is blocking publishers'));
     }
-    const { messageId, type, correlationId } = body;
+    const { messageId } = options;
 
     return new Promise((resolve, reject) => {
       channel.publish(
         exchange,
         routingKey,
-        Buffer.from(JSON.stringify(body)),
-        {
-          contentType: 'application/json',
-          persistent: true,
-          mandatory: true,
-          messageId,
-          type,
-          correlationId,
-          headers,
-        },
+        content,
+        { ...options, persistent: true, mandatory: true },
         (error) => {
           if (error) return reject(error);
           if (unroutable.delete(messageId)) {

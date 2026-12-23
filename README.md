@@ -6,7 +6,8 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
-confirmação, e a publicação dos pedidos de processamento no RabbitMQ.
+confirmação, a publicação dos pedidos de processamento no RabbitMQ
+e a aplicação dos eventos do worker ao status do vídeo.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -19,7 +20,7 @@ Pré-requisitos: Bun 1.4 e Docker. O `scyther-chart` precisa estar clonado ao la
 docker compose up --build api
 ```
 
-O compose sobe o Postgres, o RabbitMQ e o S3 local (RustFS), cria o bucket, aplica as migrations e inicia a API
+O compose sobe o Postgres, o RabbitMQ, o Redis e o S3 local (RustFS), cria o bucket, aplica as migrations e inicia a API
 em http://localhost:3000.
 
 Para processar os vídeos, suba também o worker, pelo compose do repositório dele. Os dois usam o mesmo
@@ -29,7 +30,7 @@ projeto e dividem a infraestrutura:
 docker compose -f ../scyther-worker/compose.yaml up --build worker
 ```
 
-Para desenvolver fora do contêiner, com o Postgres, o RabbitMQ e o S3 do `scyther-chart` de pé:
+Para desenvolver fora do contêiner, com o Postgres, o RabbitMQ, o Redis e o S3 do `scyther-chart` de pé:
 
 ```sh
 cp .env.example .env
@@ -126,6 +127,32 @@ RabbitMQ, porque a API continua aceitando uploads sem ele.
 A métrica `scyther_api_outbox_pending_messages` mostra as linhas pendentes. O valor vem do banco, então
 é o mesmo em todas as réplicas: use `max`, não `sum`. Sem acesso ao banco, ela vira `NaN`.
 
+## Eventos do worker
+
+A app consome `scyther-api.inbox` e aplica `evt.video.processing-started`, `completed` e `failed` à
+máquina de estados. O `messageId` vai para `processed_events` na mesma transação da mudança de status,
+então uma mensagem repetida não tem efeito. O ack só sai depois do commit.
+
+| Situação | O que acontece |
+|---|---|
+| `messageId` já processado | ack |
+| `occurredAt` anterior ao `queued_at` do vídeo, transição inválida ou vídeo inexistente | ack, com log e métrica |
+| Mensagem malformada ou de outra `version` | direto para `scyther-api.inbox.dlq` |
+| Falha ao aplicar, como o Postgres fora | `.retry.5s`, depois `.retry.30s`, depois `.dlq` |
+
+As tentativas são contadas no header `x-api-attempt` (ausente = 1), e o corpo é republicado sem mudança.
+O `attempt` do envelope é do worker e não é usado aqui. Se a fila de espera não confirmar a mensagem, a
+app a segura e tenta de novo, em vez de devolvê-la, para não gastar o `x-delivery-limit` da fila.
+
+Depois de cada mudança de status, inclusive na confirmação do upload, o vídeo é publicado no canal Redis
+`user:{userId}:videos`, no mesmo formato das respostas HTTP. Sem o Redis, só esse aviso se perde: a app
+espera até 1 s, registra no log e segue.
+
+Métricas, que são contadores por réplica (use `sum`): `scyther_api_videos_completed_total`,
+`scyther_api_videos_failed_total` (falhas do processamento, sem o `SIZE_MISMATCH` do upload) e
+`scyther_api_events_discarded_total{reason}`, com `STALE_EVENT`, `INVALID_TRANSITION` ou
+`VIDEO_NOT_FOUND`.
+
 ## Testes
 
 ```sh
@@ -138,7 +165,7 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o relay da outbox, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
@@ -148,8 +175,8 @@ unitários poderem injetar fakes.
 
 Os testes de integração entram pela aplicação composta. O harness em `test/support/` sobe os quatro containers
 uma vez por processo, cria um banco com as migrations, preenche `DATABASE_URL`, `JWT_SECRET`, as `S3_*` e as do RabbitMQ e só
-então importa a aplicação. A aplicação fala com o RabbitMQ por um proxy TCP, que os testes derrubam para simular a
-queda do broker. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
+então importa a aplicação. A aplicação fala com o Postgres, o RabbitMQ e o Redis por proxies TCP, que os testes
+derrubam para simular a queda de cada um. O tempo é controlado com `setSystemTime` do `bun:test`. O RabbitMQ usa a topologia do `scyther-chart`, copiada para `test/fixtures/` por
 `make sync-fixtures`.
 
 A formatação é do oxfmt (`.oxfmtrc.json`, com aspas simples). No VS Code, o `.vscode/settings.json`
@@ -158,7 +185,8 @@ o padrão do Prettier (aspas duplas) e o `fmt:check` do CI reprova o PR.
 
 ## Contratos
 
-Os testes validam o pedido gravado na outbox contra o schema de `contracts/`, com Ajv.
+Os testes validam o pedido gravado na outbox contra o schema de `contracts/`, com Ajv, e publicam os
+`examples/` dos eventos na exchange para conferir o status do vídeo.
 
 `contracts/` é uma cópia dos contratos do `scyther-docs`, clonado ao lado. `make sync-contracts`
 atualiza a cópia e `make check-contracts` confere se ela está igual (o CI roda a checagem quando o
@@ -179,6 +207,8 @@ Não edite uma migration que já está na `main`; crie outra.
 | `DATABASE_URL` | obrigatória | |
 | `AMQP_URL` | obrigatória | `amqp://` ou `amqps://`. A topologia é a do `scyther-chart`; a API não cria filas. |
 | `AMQP_PUBLISH_TIMEOUT_MS` | `5000` | Prazo para o RabbitMQ confirmar cada mensagem. |
+| `AMQP_PREFETCH` | `10` | Eventos do worker tratados ao mesmo tempo por réplica. |
+| `REDIS_URL` | obrigatória | |
 | `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |

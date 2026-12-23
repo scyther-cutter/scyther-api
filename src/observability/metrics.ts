@@ -7,6 +7,11 @@ import {
   Registry,
 } from 'prom-client';
 import { Elysia } from 'elysia';
+import {
+  completedVideos,
+  discardedEvents,
+  failedVideos,
+} from './video-metrics';
 
 export type MetricsSources = {
   countPendingMessages(): Promise<number>;
@@ -15,6 +20,9 @@ export type MetricsSources = {
 export function metrics({ countPendingMessages }: MetricsSources) {
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
+  for (const counter of [completedVideos, failedVideos, discardedEvents]) {
+    registry.registerMetric(counter);
+  }
 
   const labelNames = ['method', 'route', 'status_code'] as const;
   const requests = new Counter({

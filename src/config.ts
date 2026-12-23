@@ -9,8 +9,10 @@ const schema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     AMQP_URL: z.url({ protocol: /^amqps?$/ }),
+    AMQP_PREFETCH: z.coerce.number().int().min(1).max(65_535).default(10),
     AMQP_PUBLISH_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
     OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
     JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
@@ -41,8 +43,10 @@ const schema = z
 export type Config = {
   databaseUrl: string;
   amqpUrl: string;
+  amqpPrefetch: number;
   amqpPublishTimeoutMs: number;
   outboxPollIntervalMs: number;
+  redisUrl: string;
   port: number;
   jwtSecret: string;
   jwtTtlSeconds: number;
@@ -68,8 +72,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     databaseUrl: values.DATABASE_URL,
     amqpUrl: values.AMQP_URL,
+    amqpPrefetch: values.AMQP_PREFETCH,
     amqpPublishTimeoutMs: values.AMQP_PUBLISH_TIMEOUT_MS,
     outboxPollIntervalMs: values.OUTBOX_POLL_INTERVAL_MS,
+    redisUrl: values.REDIS_URL,
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,
     jwtTtlSeconds: values.JWT_TTL_SECONDS,

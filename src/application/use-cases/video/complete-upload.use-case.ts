@@ -4,6 +4,7 @@ import type {
   ObjectStorage,
   StoredObject,
 } from '@/application/ports/object-storage';
+import type { StatusPublisher } from '@/application/ports/status-publisher';
 import { AppError, unauthorized } from '@/domain/errors';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 import {
@@ -12,7 +13,10 @@ import {
   type VideoStatus,
 } from '@/domain/video/entities/video';
 import { processVideoCommand } from '@/domain/video/messages/process-video-command';
-import type { VideoRepository } from '@/domain/video/repositories/video-repository';
+import type {
+  VideoRepository,
+  VideoTransition,
+} from '@/domain/video/repositories/video-repository';
 import {
   decideTransition,
   type VideoTrigger,
@@ -48,6 +52,7 @@ export class CompleteUploadUseCase {
     private readonly videoRepository: VideoRepository,
     private readonly userRepository: UserRepository,
     private readonly objectStorage: ObjectStorage,
+    private readonly statusPublisher: StatusPublisher,
     private readonly clock: Clock,
   ) {}
 
@@ -104,7 +109,7 @@ export class CompleteUploadUseCase {
       queuedAt,
       expiresAt: new Date(source.lastModified.getTime() + sourceLifetimeMs),
     };
-    const applied = await this.videoRepository.applyTransition({
+    const applied = await this.applyTransition({
       from: video.status,
       video: queued,
       command: processVideoCommand(queued, user.email, queuedAt),
@@ -113,8 +118,14 @@ export class CompleteUploadUseCase {
     return applied ? queued : this.findVideo(video.id, video.userId);
   }
 
+  private async applyTransition(transition: VideoTransition): Promise<boolean> {
+    const applied = await this.videoRepository.applyTransition(transition);
+    if (applied) await this.statusPublisher.publish(transition.video);
+    return applied;
+  }
+
   private async failBySize(video: Video): Promise<never> {
-    await this.videoRepository.applyTransition({
+    await this.applyTransition({
       from: video.status,
       video: {
         ...video,

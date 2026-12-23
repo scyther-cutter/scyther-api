@@ -1,4 +1,5 @@
 import { AmqpMessagePublisher } from '@/adapters/output/amqp/amqp-message-publisher';
+import { VideoPresenter } from '@/adapters/input/http/video/presenters/video.presenter';
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
 import { argon2PasswordHasher } from '@/adapters/output/password/argon2-password-hasher';
 import { PostgresOutbox } from '@/adapters/output/postgres/outbox';
@@ -6,9 +7,10 @@ import { PostgresUserRepository } from '@/adapters/output/postgres/user-reposito
 import { PostgresVideoRepository } from '@/adapters/output/postgres/video-repository';
 import { createS3Client } from '@/adapters/output/s3/s3-client';
 import { S3ObjectStorage } from '@/adapters/output/s3/s3-object-storage';
+import { RedisStatusPublisher } from '@/adapters/output/redis/redis-status-publisher';
 import { systemClock } from '@/adapters/output/clock/system-clock';
 import { loadConfig } from '@/config';
-import { SQL } from 'bun';
+import { RedisClient, SQL } from 'bun';
 
 export const config = loadConfig(process.env);
 
@@ -29,6 +31,17 @@ export const outbox = new PostgresOutbox(sql);
 export const messagePublisher = new AmqpMessagePublisher({
   url: config.amqpUrl,
   timeoutMs: config.amqpPublishTimeoutMs,
+});
+
+export const redis = new RedisClient(config.redisUrl, {
+  enableOfflineQueue: false,
+  maxRetries: 1_000_000,
+});
+
+export const statusPublisher = new RedisStatusPublisher({
+  redis,
+  timeoutMs: 1000,
+  summarize: VideoPresenter.toHttp,
 });
 
 export const objectStorage = new S3ObjectStorage({

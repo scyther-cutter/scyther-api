@@ -1,4 +1,4 @@
-import { config, messagePublisher, sql } from '@/container';
+import { config, messagePublisher, redis, sql } from '@/container';
 import logger from '@lucas-pmelo/logger';
 import { createApp } from './app';
 import { startTracing } from './observability/tracing';
@@ -17,6 +17,7 @@ async function shutdown() {
   await server.stop();
   await app.stop();
   await messagePublisher.close();
+  redis.close();
   await sql.close();
   await tracing.shutdown();
 

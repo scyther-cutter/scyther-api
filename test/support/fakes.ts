@@ -12,6 +12,7 @@ import type {
 } from '@/application/ports/message-publisher';
 import type { Outbox, PublishBatch } from '@/application/ports/outbox';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
+import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { TokenService } from '@/application/ports/token-service';
 import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
@@ -19,6 +20,7 @@ import type { UserRepository } from '@/domain/user/repositories/user-repository'
 import type { Video } from '@/domain/video/entities/video';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
+  ChangeVideo,
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
@@ -73,6 +75,7 @@ export class FakeTokenService implements TokenService {
 export class InMemoryVideoRepository implements VideoRepository {
   readonly videos: Video[] = [];
   readonly commands: ProcessVideoCommand[] = [];
+  readonly processedEvents = new Set<string>();
 
   async create(video: Video): Promise<void> {
     this.videos.push(video);
@@ -92,6 +95,14 @@ export class InMemoryVideoRepository implements VideoRepository {
     this.videos[index] = video;
     if (command) this.commands.push(command);
     return true;
+  }
+
+  async updateOnce(messageId: string, videoId: string, change: ChangeVideo) {
+    if (this.processedEvents.has(messageId)) return;
+    this.processedEvents.add(messageId);
+    const index = this.videos.findIndex((video) => video.id === videoId);
+    const changed = change(this.videos[index]);
+    if (changed) this.videos[index] = changed;
   }
 }
 
@@ -150,6 +161,14 @@ export class FakeMessagePublisher implements MessagePublisher {
   async publish(message: OutgoingMessage) {
     if (this.refused.has(message)) throw new Error('nacked');
     this.published.push(message);
+  }
+}
+
+export class FakeStatusPublisher implements StatusPublisher {
+  readonly published: Video[] = [];
+
+  async publish(video: Video) {
+    this.published.push(video);
   }
 }
 
