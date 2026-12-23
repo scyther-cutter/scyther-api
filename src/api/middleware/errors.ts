@@ -8,6 +8,7 @@ const statusByCode: Record<ErrorCode, number> = {
   EMAIL_TAKEN: HttpStatus.CONFLICT,
   INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
   UNAUTHORIZED: HttpStatus.UNAUTHORIZED,
+  TOO_LARGE: HttpStatus.PAYLOAD_TOO_LARGE,
 };
 
 const errorBody = (code: string, message: string) => ({
@@ -49,10 +50,9 @@ export function errors() {
           errorBody('NOT_FOUND', 'Recurso não encontrado.'),
         );
       }
-      if (code === 'UNKNOWN' || code === 'INTERNAL_SERVER_ERROR') {
-        logger.error({ message: 'Unexpected error', error: String(error) });
-        return internalError();
-      }
+
+      logger.error({ message: 'Unexpected error', error: String(error) });
+      return internalError();
     },
   );
 }

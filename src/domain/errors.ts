@@ -2,7 +2,8 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
-  | 'UNAUTHORIZED';
+  | 'UNAUTHORIZED'
+  | 'TOO_LARGE';
 
 export class AppError extends Error {
   constructor(

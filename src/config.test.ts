@@ -3,15 +3,23 @@ import { loadConfig } from './config';
 
 const databaseUrl = 'postgres://scyther:scyther@localhost:5432/scyther';
 const jwtSecret = 'a-secret-with-at-least-32-characters';
-const required = { DATABASE_URL: databaseUrl, JWT_SECRET: jwtSecret };
+const required = {
+  DATABASE_URL: databaseUrl,
+  JWT_SECRET: jwtSecret,
+  S3_BUCKET: 'scyther-videos',
+};
 
 describe('loadConfig', () => {
-  test('uses port 3000 and one-hour tokens by default', () => {
+  test('fills in the defaults, with S3 on AWS and videos up to 2 GiB', () => {
     expect(loadConfig(required)).toEqual({
       databaseUrl,
       port: 3000,
       jwtSecret,
       jwtTtlSeconds: 3600,
+      s3: { region: 'us-east-1', forcePathStyle: false },
+      s3Bucket: 'scyther-videos',
+      maxVideoBytes: 2_147_483_648,
+      uploadPartBytes: 16_777_216,
     });
   });
 
@@ -22,9 +30,9 @@ describe('loadConfig', () => {
   });
 
   test('refuses a JWT secret shorter than 32 characters', () => {
-    expect(() =>
-      loadConfig({ DATABASE_URL: databaseUrl, JWT_SECRET: 'short' }),
-    ).toThrow(/JWT_SECRET/);
+    expect(() => loadConfig({ ...required, JWT_SECRET: 'short' })).toThrow(
+      /JWT_SECRET/,
+    );
   });
 
   test('reads the port from the environment', () => {
@@ -40,7 +48,52 @@ describe('loadConfig', () => {
     ).toBe('http://tempo:4318');
   });
 
+  test('reads a local S3 with its own public endpoint', () => {
+    expect(
+      loadConfig({
+        ...required,
+        S3_ENDPOINT: 'http://s3:9000',
+        S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
+        S3_ACCESS_KEY: 'scyther',
+        S3_SECRET_KEY: 'scyther-secret',
+        S3_FORCE_PATH_STYLE: 'true',
+      }),
+    ).toMatchObject({
+      s3: {
+        endpoint: 'http://s3:9000',
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: 'scyther',
+          secretAccessKey: 'scyther-secret',
+        },
+      },
+      s3PublicEndpoint: 'http://localhost:9000',
+    });
+  });
+
+  test('signs for the S3 endpoint when there is no public one', () => {
+    expect(
+      loadConfig({
+        ...required,
+        S3_ENDPOINT: 'http://localhost:9000',
+        S3_PUBLIC_ENDPOINT: '',
+      }).s3PublicEndpoint,
+    ).toBe('http://localhost:9000');
+  });
+
+  test.each([
+    ['S3_SECRET_KEY', { S3_ACCESS_KEY: 'scyther' }],
+    ['S3_SECRET_KEY', { S3_SECRET_KEY: 'scyther-secret' }],
+    ['UPLOAD_PART_BYTES', { UPLOAD_PART_BYTES: '1024' }],
+    ['MAX_VIDEO_BYTES', { MAX_VIDEO_BYTES: '0' }],
+    ['S3_FORCE_PATH_STYLE', { S3_FORCE_PATH_STYLE: 'maybe' }],
+  ])('refuses an invalid %s', (name, override) => {
+    expect(() => loadConfig({ ...required, ...override })).toThrow(name);
+  });
+
   test('names the missing variables', () => {
-    expect(() => loadConfig({})).toThrow(/DATABASE_URL[\s\S]*JWT_SECRET/);
+    expect(() => loadConfig({})).toThrow(
+      /DATABASE_URL[\s\S]*JWT_SECRET[\s\S]*S3_BUCKET/,
+    );
   });
 });

@@ -1,9 +1,15 @@
 import type { Clock } from '@/application/ports/clock';
+import type {
+  ObjectStorage,
+  PresignPartsInput,
+} from '@/application/ports/object-storage';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
 import type { TokenService } from '@/application/ports/token-service';
 import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
+import type { Video } from '@/domain/video/entities/video';
+import type { VideoRepository } from '@/domain/video/repositories/video-repository';
 
 export class InMemoryUserRepository implements UserRepository {
   readonly users: User[] = [];
@@ -49,6 +55,30 @@ export class FakeTokenService implements TokenService {
     return token.startsWith('token-for:')
       ? token.slice('token-for:'.length)
       : undefined;
+  }
+}
+
+export class InMemoryVideoRepository implements VideoRepository {
+  readonly videos: Video[] = [];
+
+  async create(video: Video): Promise<void> {
+    this.videos.push(video);
+  }
+}
+
+export class FakeObjectStorage implements ObjectStorage {
+  readonly started: { key: string; contentType: string }[] = [];
+
+  async startMultipartUpload(key: string, contentType: string) {
+    this.started.push({ key, contentType });
+    return `upload-${this.started.length}`;
+  }
+
+  async presignParts(input: PresignPartsInput) {
+    return Array.from({ length: input.partCount }, (_, index) => ({
+      partNumber: index + 1,
+      url: `https://s3.test/${input.key}?uploadId=${input.uploadId}&partNumber=${index + 1}&expires=${input.expiresInSeconds}`,
+    }));
   }
 }
 

@@ -11,6 +11,11 @@ const app = new Elysia()
   .get('/boom', () => {
     throw new Error('database exploded');
   })
+  .get('/dependency-down', () => {
+    throw Object.assign(new Error('connect to s3:9000'), {
+      code: 'ECONNREFUSED',
+    });
+  })
   .get(
     '/wrong-shape',
     () => ({ unexpected: true }) as unknown as { id: string },
@@ -34,6 +39,16 @@ describe('errors', () => {
     expect(await response.json()).toEqual(internalError);
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({ error: 'Error: database exploded' }),
+    );
+  });
+
+  test('answers 500 without leaking an error that carries its own code', async () => {
+    const response = await get('/dependency-down');
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual(internalError);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'Error: connect to s3:9000' }),
     );
   });
 

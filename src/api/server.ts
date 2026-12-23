@@ -8,6 +8,7 @@ import { Elysia } from 'elysia';
 import { z } from 'zod';
 import { authRoutes } from './auth/auth.routes';
 import { healthRoutes } from './health/health.routes';
+import { videoRoutes } from './video/video.routes';
 
 export function createServer() {
   return new Elysia()
@@ -38,5 +39,6 @@ export function createServer() {
       }),
     )
     .use(healthRoutes())
-    .use(authRoutes());
+    .use(authRoutes())
+    .use(videoRoutes());
 }

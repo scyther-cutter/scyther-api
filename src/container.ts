@@ -1,6 +1,9 @@
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
 import { argon2PasswordHasher } from '@/adapters/output/password/argon2-password-hasher';
 import { PostgresUserRepository } from '@/adapters/output/postgres/user-repository';
+import { PostgresVideoRepository } from '@/adapters/output/postgres/video-repository';
+import { createS3Client } from '@/adapters/output/s3/s3-client';
+import { S3ObjectStorage } from '@/adapters/output/s3/s3-object-storage';
 import { systemClock } from '@/adapters/output/clock/system-clock';
 import { loadConfig } from '@/config';
 import { SQL } from 'bun';
@@ -16,6 +19,17 @@ export const clock = systemClock;
 export const passwordHasher = argon2PasswordHasher;
 
 export const userRepository = new PostgresUserRepository(sql);
+
+export const videoRepository = new PostgresVideoRepository(sql);
+
+export const objectStorage = new S3ObjectStorage({
+  client: createS3Client(config.s3),
+  presignClient: createS3Client({
+    ...config.s3,
+    endpoint: config.s3PublicEndpoint,
+  }),
+  bucket: config.s3Bucket,
+});
 
 export const tokenService = new JoseTokenService({
   secret: config.jwtSecret,
