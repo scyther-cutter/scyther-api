@@ -1,5 +1,6 @@
 import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { Video } from '@/domain/video/entities/video';
+import { withDeadline } from '@/libs/async/with-deadline';
 import logger from '@lucas-pmelo/logger';
 import type { RedisClient } from 'bun';
 
@@ -13,14 +14,12 @@ export class RedisStatusPublisher implements StatusPublisher {
   constructor(private readonly options: RedisStatusPublisherOptions) {}
 
   async publish(video: Video): Promise<void> {
-    const { promise: expired, reject } = Promise.withResolvers<never>();
-    const timer = setTimeout(
-      () => reject(new Error('Redis did not answer in time')),
-      this.options.timeoutMs,
-    );
-
     try {
-      await Promise.race([this.send(video), expired]);
+      await withDeadline(
+        this.options.timeoutMs,
+        'Redis did not answer in time',
+        (signal) => this.send(video, signal),
+      );
     } catch (error) {
       logger.warn({
         message: 'Video status not published',
@@ -28,14 +27,13 @@ export class RedisStatusPublisher implements StatusPublisher {
         status: video.status,
         error: String(error),
       });
-    } finally {
-      clearTimeout(timer);
     }
   }
 
-  private async send(video: Video): Promise<void> {
+  private async send(video: Video, signal: AbortSignal): Promise<void> {
     const { redis, summarize } = this.options;
     if (!redis.connected) await redis.connect();
+    signal.throwIfAborted();
     await redis.publish(
       `user:${video.userId}:videos`,
       JSON.stringify(summarize(video)),

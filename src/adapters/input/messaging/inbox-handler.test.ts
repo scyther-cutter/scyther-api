@@ -9,7 +9,14 @@ const content = Buffer.from(JSON.stringify(await exampleOf('completed')));
 const aMessage = (headers: Record<string, unknown> = {}) =>
   ({ content, properties: { headers } }) as ConsumeMessage;
 
-function setup(failures: number) {
+const refuseConnection = async () => {
+  throw new Error('connection refused');
+};
+
+function setup(
+  failures: number,
+  execute: () => Promise<never> = refuseConnection,
+) {
   const sent: { queue: string; attempt: unknown }[] = [];
   let calls = 0;
   const sender: QueueSender = {
@@ -18,13 +25,9 @@ function setup(failures: number) {
       sent.push({ queue, attempt: options.headers['x-api-attempt'] });
     },
   };
-  const applyWorkerEvent = {
-    execute: async () => {
-      throw new Error('connection refused');
-    },
-  };
-  const handler = new InboxHandler(applyWorkerEvent, sender, {
+  const handler = new InboxHandler({ execute }, sender, {
     queue: 'inbox',
+    timeoutMs: 20,
     republishDelayMs: 1,
   });
   return { handler, sent };
@@ -39,6 +42,18 @@ describe('InboxHandler', () => {
 
   test('holds the message until the wait queue confirms it', async () => {
     const { handler, sent } = setup(3);
+
+    const settlement = await handler.handle(
+      aMessage(),
+      new AbortController().signal,
+    );
+
+    expect(settlement).toBe('ack');
+    expect(sent).toEqual([{ queue: 'inbox.retry.5s', attempt: 2 }]);
+  });
+
+  test('retries later when the database does not answer', async () => {
+    const { handler, sent } = setup(0, () => new Promise(() => {}));
 
     const settlement = await handler.handle(
       aMessage(),

@@ -108,7 +108,7 @@ export class PostgresVideoRepository implements VideoRepository {
     });
   }
 
-  updateOnce(
+  applyMessageOnce(
     messageId: string,
     videoId: string,
     change: ChangeVideo,

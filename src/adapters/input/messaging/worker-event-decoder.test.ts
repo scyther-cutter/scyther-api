@@ -20,6 +20,8 @@ describe('decodeWorkerEvent', () => {
       messageId: '4b5c6d7e-8f9a-4b0c-9d1e-2f3a4b5c6d7e',
       type: 'evt.video.failed',
       version: 1,
+      correlationId: '3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01',
+      attempt: 1,
       occurredAt: new Date('2026-12-01T14:03:14.105Z'),
       payload: {
         videoId: '3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01',
@@ -43,6 +45,8 @@ describe('decodeWorkerEvent', () => {
     ['another version', { version: 2 }],
     ['an unknown type', { type: 'evt.video.paused' }],
     ['a message id that is not a UUID', { messageId: 'abc' }],
+    ['a missing correlation id', { correlationId: undefined }],
+    ['a missing attempt', { attempt: undefined }],
     ['an invalid date', { occurredAt: 'yesterday' }],
     ['a payload without the video', { payload: {} }],
   ])('refuses %s', async (_, override) => {

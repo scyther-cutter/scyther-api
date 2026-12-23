@@ -13,7 +13,7 @@ export interface VideoRepository {
   create(video: Video): Promise<void>;
   findOwned(id: string, userId: string): Promise<Video | undefined>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
-  updateOnce(
+  applyMessageOnce(
     messageId: string,
     videoId: string,
     change: ChangeVideo,

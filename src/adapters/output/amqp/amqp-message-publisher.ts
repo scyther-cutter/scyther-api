@@ -9,7 +9,7 @@ import amqp, {
   type Options,
 } from 'amqplib';
 
-const exchange = 'scyther.events';
+const eventsExchange = 'scyther.events';
 
 type Session = {
   blocked: boolean;
@@ -41,7 +41,7 @@ export class AmqpMessagePublisher implements MessagePublisher {
   publish({ routingKey, body, headers }: OutgoingMessage): Promise<void> {
     const { messageId, type, correlationId } = body;
     return this.deliver({
-      exchange,
+      exchange: eventsExchange,
       routingKey,
       content: Buffer.from(JSON.stringify(body)),
       options: {
