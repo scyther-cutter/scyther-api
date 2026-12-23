@@ -97,7 +97,11 @@ export class InMemoryVideoRepository implements VideoRepository {
     return true;
   }
 
-  async updateOnce(messageId: string, videoId: string, change: ChangeVideo) {
+  async applyMessageOnce(
+    messageId: string,
+    videoId: string,
+    change: ChangeVideo,
+  ) {
     if (this.processedEvents.has(messageId)) return;
     this.processedEvents.add(messageId);
     const index = this.videos.findIndex((video) => video.id === videoId);

@@ -16,6 +16,8 @@ import { traceRequests } from '@/observability/http-tracing';
 const outboxBatchSize = 100;
 const inboxQueue = 'scyther-api.inbox';
 const reconnectDelayMs = 1000;
+const inboxTimeoutMs = 10_000;
+const republishDelayMs = 1000;
 
 export type App = {
   handle(request: Request): Promise<Response>;
@@ -32,7 +34,7 @@ export function createApp(): App {
   const inboxHandler = new InboxHandler(
     new ApplyWorkerEventUseCase(videoRepository, statusPublisher),
     messagePublisher,
-    { queue: inboxQueue, republishDelayMs: reconnectDelayMs },
+    { queue: inboxQueue, timeoutMs: inboxTimeoutMs, republishDelayMs },
   );
   const inbox = new AmqpConsumer(
     {

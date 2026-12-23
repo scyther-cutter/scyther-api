@@ -4,6 +4,7 @@ import type {
   ApplyWorkerEventUseCase,
 } from '@/application/use-cases/video/apply-worker-event.use-case';
 import type { WorkerEvent } from '@/domain/video/messages/worker-event';
+import { withDeadline } from '@/libs/async/with-deadline';
 import { traceMessage } from '@/observability/message-tracing';
 import {
   completedVideos,
@@ -28,6 +29,7 @@ export interface QueueSender {
 
 export type InboxHandlerOptions = {
   queue: string;
+  timeoutMs: number;
   republishDelayMs: number;
 };
 
@@ -58,7 +60,12 @@ export class InboxHandler {
     try {
       const result = await traceMessage(
         { type: event.type, headers: message.properties.headers ?? {} },
-        () => this.applyWorkerEvent.execute(event),
+        () =>
+          withDeadline(
+            this.options.timeoutMs,
+            'The event was not applied in time',
+            () => this.applyWorkerEvent.execute(event),
+          ),
       );
       report(event, result);
       return 'ack';

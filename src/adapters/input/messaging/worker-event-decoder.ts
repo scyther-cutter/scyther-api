@@ -6,6 +6,8 @@ const maxInteger = 2_147_483_647;
 const envelope = {
   messageId: z.guid(),
   version: z.literal(1),
+  correlationId: z.guid(),
+  attempt: z.number().int().min(1),
   occurredAt: z.iso
     .datetime({ offset: true })
     .transform((value) => new Date(value)),

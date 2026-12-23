@@ -28,7 +28,7 @@ export class ApplyWorkerEventUseCase {
   async execute(event: WorkerEvent): Promise<ApplyWorkerEventResult> {
     let result: ApplyWorkerEventResult = { outcome: 'duplicate' };
 
-    await this.videoRepository.updateOnce(
+    await this.videoRepository.applyMessageOnce(
       event.messageId,
       event.payload.videoId,
       (video) => {

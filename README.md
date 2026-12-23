@@ -138,7 +138,7 @@ então uma mensagem repetida não tem efeito. O ack só sai depois do commit.
 | `messageId` já processado | ack |
 | `occurredAt` anterior ao `queued_at` do vídeo, transição inválida ou vídeo inexistente | ack, com log e métrica |
 | Mensagem malformada ou de outra `version` | direto para `scyther-api.inbox.dlq` |
-| Falha ao aplicar, como o Postgres fora | `.retry.5s`, depois `.retry.30s`, depois `.dlq` |
+| Falha ao aplicar, como o Postgres fora ou sem responder em 10 s | `.retry.5s`, depois `.retry.30s`, depois `.dlq` |
 
 As tentativas são contadas no header `x-api-attempt` (ausente = 1), e o corpo é republicado sem mudança.
 O `attempt` do envelope é do worker e não é usado aqui. Se a fila de espera não confirmar a mensagem, a
@@ -146,7 +146,9 @@ app a segura e tenta de novo, em vez de devolvê-la, para não gastar o `x-deliv
 
 Depois de cada mudança de status, inclusive na confirmação do upload, o vídeo é publicado no canal Redis
 `user:{userId}:videos`, no mesmo formato das respostas HTTP. Sem o Redis, só esse aviso se perde: a app
-espera até 1 s, registra no log e segue.
+espera até 1 s, registra no log e segue. O aviso perdido não é reenviado depois, para não chegar atrás de um
+status mais novo. O aviso e a métrica também se perdem se a app cair logo depois do commit, porque a
+reentrega é tratada como repetida; o status no banco continua certo.
 
 Métricas, que são contadores por réplica (use `sum`): `scyther_api_videos_completed_total`,
 `scyther_api_videos_failed_total` (falhas do processamento, sem o `SIZE_MISMATCH` do upload) e
@@ -169,7 +171,7 @@ value objects, a máquina de estados do vídeo, casos de uso, controllers, o rel
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
-relógio, outbox e publicador AMQP) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+relógio, outbox, publicador AMQP, Redis e publicador de status) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 
@@ -206,7 +208,7 @@ Não edite uma migration que já está na `main`; crie outra.
 |---|---|---|
 | `DATABASE_URL` | obrigatória | |
 | `AMQP_URL` | obrigatória | `amqp://` ou `amqps://`. A topologia é a do `scyther-chart`; a API não cria filas. |
-| `AMQP_PUBLISH_TIMEOUT_MS` | `5000` | Prazo para o RabbitMQ confirmar cada mensagem. |
+| `AMQP_PUBLISH_TIMEOUT_MS` | `5000` | Prazo para o RabbitMQ confirmar cada mensagem e para o consumidor conectar e desconectar. |
 | `AMQP_PREFETCH` | `10` | Eventos do worker tratados ao mesmo tempo por réplica. |
 | `REDIS_URL` | obrigatória | |
 | `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
