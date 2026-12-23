@@ -4,6 +4,7 @@ import type {
   VideoStatus,
 } from '@/domain/video/entities/video';
 import type {
+  ChangeVideo,
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
@@ -23,10 +24,20 @@ type VideoRow = {
   upload_id: string;
   created_at: Date;
   queued_at: Date | null;
+  started_at: Date | null;
+  completed_at: Date | null;
   expires_at: Date | null;
+  frame_count: number | null;
+  duration_seconds: string | null;
+  zip_key: string | null;
+  zip_size_bytes: string | null;
+  thumbnail_key: string | null;
   error_code: string | null;
   error_message: string | null;
 };
+
+const toNumber = (value: string | null) =>
+  value === null ? undefined : Number(value);
 
 const toVideo = (row: VideoRow): Video => ({
   id: row.id,
@@ -41,7 +52,14 @@ const toVideo = (row: VideoRow): Video => ({
   uploadId: row.upload_id,
   createdAt: row.created_at,
   queuedAt: row.queued_at ?? undefined,
+  startedAt: row.started_at ?? undefined,
+  completedAt: row.completed_at ?? undefined,
   expiresAt: row.expires_at ?? undefined,
+  frameCount: row.frame_count ?? undefined,
+  durationSeconds: toNumber(row.duration_seconds),
+  zipKey: row.zip_key ?? undefined,
+  zipSizeBytes: toNumber(row.zip_size_bytes),
+  thumbnailKey: row.thumbnail_key ?? undefined,
   errorCode: row.error_code ?? undefined,
   errorMessage: row.error_message ?? undefined,
 });
@@ -75,18 +93,7 @@ export class PostgresVideoRepository implements VideoRepository {
     const headers = currentTraceHeaders();
 
     return this.sql.begin(async (tx) => {
-      const updated: { id: string }[] = await tx`
-        UPDATE videos
-        SET status = ${video.status},
-            queued_at = ${video.queuedAt ?? null},
-            expires_at = ${video.expiresAt ?? null},
-            error_code = ${video.errorCode ?? null},
-            error_message = ${video.errorMessage ?? null},
-            updated_at = now()
-        WHERE id = ${video.id} AND status = ${from}
-        RETURNING id
-      `;
-      if (updated.length === 0) return false;
+      if (!(await update(tx, from, video))) return false;
 
       if (command) {
         await tx`
@@ -100,4 +107,52 @@ export class PostgresVideoRepository implements VideoRepository {
       return true;
     });
   }
+
+  updateOnce(
+    messageId: string,
+    videoId: string,
+    change: ChangeVideo,
+  ): Promise<void> {
+    return this.sql.begin(async (tx) => {
+      const recorded: { message_id: string }[] = await tx`
+        INSERT INTO processed_events (message_id)
+        VALUES (${messageId})
+        ON CONFLICT DO NOTHING
+        RETURNING message_id
+      `;
+      if (recorded.length === 0) return;
+
+      const [row]: VideoRow[] = await tx`
+        SELECT * FROM videos WHERE id = ${videoId} FOR UPDATE
+      `;
+      const changed = change(row && toVideo(row));
+      if (row && changed) await update(tx, row.status, changed);
+    });
+  }
+}
+
+async function update(
+  tx: SQL,
+  from: VideoStatus,
+  video: Video,
+): Promise<boolean> {
+  const updated: { id: string }[] = await tx`
+    UPDATE videos
+    SET status = ${video.status},
+        queued_at = ${video.queuedAt ?? null},
+        started_at = ${video.startedAt ?? null},
+        completed_at = ${video.completedAt ?? null},
+        expires_at = ${video.expiresAt ?? null},
+        frame_count = ${video.frameCount ?? null},
+        duration_seconds = ${video.durationSeconds ?? null},
+        zip_key = ${video.zipKey ?? null},
+        zip_size_bytes = ${video.zipSizeBytes ?? null},
+        thumbnail_key = ${video.thumbnailKey ?? null},
+        error_code = ${video.errorCode ?? null},
+        error_message = ${video.errorMessage ?? null},
+        updated_at = now()
+    WHERE id = ${video.id} AND status = ${from}
+    RETURNING id
+  `;
+  return updated.length > 0;
 }

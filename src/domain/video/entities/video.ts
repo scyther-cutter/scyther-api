@@ -24,7 +24,14 @@ export type Video = {
   uploadId: string;
   createdAt: Date;
   queuedAt?: Date;
+  startedAt?: Date;
+  completedAt?: Date;
   expiresAt?: Date;
+  frameCount?: number;
+  durationSeconds?: number;
+  zipKey?: string;
+  zipSizeBytes?: number;
+  thumbnailKey?: string;
   errorCode?: string;
   errorMessage?: string;
 };

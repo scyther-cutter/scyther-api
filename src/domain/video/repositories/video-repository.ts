@@ -7,8 +7,15 @@ export type VideoTransition = {
   command?: ProcessVideoCommand;
 };
 
+export type ChangeVideo = (video: Video | undefined) => Video | undefined;
+
 export interface VideoRepository {
   create(video: Video): Promise<void>;
   findOwned(id: string, userId: string): Promise<Video | undefined>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
+  updateOnce(
+    messageId: string,
+    videoId: string,
+    change: ChangeVideo,
+  ): Promise<void>;
 }

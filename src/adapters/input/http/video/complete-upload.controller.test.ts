@@ -4,6 +4,7 @@ import { CompleteUploadUseCase } from '@/application/use-cases/video/complete-up
 import {
   aVideo,
   FakeObjectStorage,
+  FakeStatusPublisher,
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
@@ -20,6 +21,7 @@ test('CompleteUploadController answers 200 with the current state, without inter
       videos,
       new InMemoryUserRepository(),
       new FakeObjectStorage(),
+      new FakeStatusPublisher(),
       fixedClock(),
     ),
   );

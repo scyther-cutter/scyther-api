@@ -3,9 +3,11 @@ import { loadConfig } from './config';
 
 const databaseUrl = 'postgres://scyther:scyther@localhost:5432/scyther';
 const jwtSecret = 'a-secret-with-at-least-32-characters';
+const redisUrl = 'redis://localhost:6379';
 const required = {
   DATABASE_URL: databaseUrl,
   AMQP_URL: 'amqp://localhost:5672',
+  REDIS_URL: redisUrl,
   JWT_SECRET: jwtSecret,
   S3_BUCKET: 'scyther-videos',
 };
@@ -15,8 +17,10 @@ describe('loadConfig', () => {
     expect(loadConfig(required)).toEqual({
       databaseUrl,
       amqpUrl: 'amqp://localhost:5672',
+      amqpPrefetch: 10,
       amqpPublishTimeoutMs: 5000,
       outboxPollIntervalMs: 1000,
+      redisUrl,
       port: 3000,
       jwtSecret,
       jwtTtlSeconds: 3600,

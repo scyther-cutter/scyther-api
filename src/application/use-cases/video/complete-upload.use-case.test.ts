@@ -4,6 +4,7 @@ import {
   aUser,
   aVideo,
   FakeObjectStorage,
+  FakeStatusPublisher,
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
@@ -21,10 +22,12 @@ const setup = (overrides: Partial<Video> = {}, sizeBytes = 1000) => {
     sizeBytes,
     lastModified: new Date('2026-12-12T11:59:00Z'),
   });
+  const statuses = new FakeStatusPublisher();
   const useCase = new CompleteUploadUseCase(
     videos,
     users,
     storage,
+    statuses,
     fixedClock('2026-12-12T12:00:00Z'),
   );
   const execute = () =>
@@ -33,10 +36,35 @@ const setup = (overrides: Partial<Video> = {}, sizeBytes = 1000) => {
       videoId: video.id,
       parts: [{ partNumber: 1, etag: '"etag"' }],
     });
-  return { execute, storage, useCase, video, videos };
+  return { execute, statuses, storage, useCase, video, videos };
 };
 
 describe('CompleteUploadUseCase', () => {
+  test('announces that the video was queued', async () => {
+    const { execute, statuses } = setup();
+
+    const queued = await execute();
+
+    expect(statuses.published).toEqual([queued]);
+  });
+
+  test('announces that the video failed by its size', async () => {
+    const { execute, statuses, videos } = setup({}, 999);
+
+    await execute().catch(() => {});
+
+    expect(statuses.published).toEqual(videos.videos);
+    expect(statuses.published).toMatchObject([{ status: 'FAILED' }]);
+  });
+
+  test('announces nothing when the video was already queued', async () => {
+    const { execute, statuses } = setup({ status: 'QUEUED' });
+
+    await execute();
+
+    expect(statuses.published).toEqual([]);
+  });
+
   test('queues the video and requests its processing', async () => {
     const { execute, storage, video, videos } = setup();
 
