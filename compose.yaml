@@ -8,6 +8,7 @@ x-api: &api
   image: scyther-api
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER:-scyther}:${POSTGRES_PASSWORD:-scyther}@postgres:5432/${POSTGRES_DB:-scyther}
+    AMQP_URL: amqp://scyther:scyther@rabbitmq:5672
     JWT_SECRET: ${JWT_SECRET:-local-development-secret-not-for-production}
     S3_BUCKET: ${S3_BUCKET:-scyther-videos}
     S3_REGION: ${S3_REGION:-us-east-1}
@@ -33,5 +34,7 @@ services:
     depends_on:
       api-migrate:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
       s3-init:
         condition: service_completed_successfully

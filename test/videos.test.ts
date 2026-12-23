@@ -8,51 +8,19 @@ import { startTracing } from '@/observability/tracing';
 import { createTestApp, publicEndpoint } from './support/app';
 import { contractErrors } from './support/contracts';
 import { createS3Client, startStack } from './support/stack';
+import {
+  type CreatedVideo,
+  MiB,
+  validVideo,
+  videoClient,
+} from './support/video-client';
 
 const { request } = await createTestApp();
 const stack = await startStack();
 const { sql } = await import('@/container');
 afterEach(() => setSystemTime());
 
-const MiB = 1024 * 1024;
-
-type CreatedVideo = {
-  video: { id: string; status: string };
-  upload: { partSize: number; parts: { partNumber: number; url: string }[] };
-};
-
-const post = (path: string, body: unknown, token?: string) =>
-  request(path, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(token && { authorization: `Bearer ${token}` }),
-    },
-    body: JSON.stringify(body),
-  });
-
-let sequence = 0;
-
-async function signedIn() {
-  const credentials = {
-    email: `uploader${++sequence}@example.com`,
-    password: 'correct horse',
-  };
-  const registered = await post('/auth/register', {
-    name: 'Grace Hopper',
-    ...credentials,
-  });
-  const { id } = (await registered.json()) as { id: string };
-  const login = await post('/auth/login', credentials);
-  const { token } = (await login.json()) as { token: string };
-  return { id, token, email: credentials.email };
-}
-
-const validVideo = {
-  filename: 'holiday.mp4',
-  sizeBytes: 5 * MiB,
-  contentType: 'video/mp4',
-};
+const { post, signedIn, uploadedVideo, complete } = videoClient(request);
 
 describe('POST /videos', () => {
   test('creates a video waiting for upload, with 1 fps and JPEG by default', async () => {
@@ -230,37 +198,6 @@ describe('POST /videos', () => {
 describe('POST /videos/:id/complete', () => {
   const s3 = createS3Client(stack.s3);
   const sevenDays = 7 * 24 * 60 * 60 * 1000;
-
-  async function uploadedVideo({
-    declaredBytes = 1000,
-    sentBytes = 1000,
-  } = {}) {
-    const user = await signedIn();
-    const response = await post(
-      '/videos',
-      { ...validVideo, sizeBytes: declaredBytes, fps: 0.5 },
-      user.token,
-    );
-    const { video, upload } = (await response.json()) as CreatedVideo;
-    const sent = await fetch(upload.parts[0]!.url, {
-      method: 'PUT',
-      body: new Uint8Array(sentBytes),
-    });
-    return {
-      user,
-      id: video.id,
-      source: {
-        Bucket: stack.s3.bucket,
-        Key: `uploads/${user.id}/${video.id}/source`,
-      },
-      parts: [{ partNumber: 1, etag: sent.headers.get('etag')! }],
-    };
-  }
-
-  const complete = (
-    { id, parts, user }: Awaited<ReturnType<typeof uploadedVideo>>,
-    token = user.token,
-  ) => post(`/videos/${id}/complete`, { parts }, token);
 
   const storedVideo = async (id: string) =>
     (await sql`SELECT * FROM videos WHERE id = ${id}`)[0];

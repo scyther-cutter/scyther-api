@@ -5,6 +5,7 @@ const databaseUrl = 'postgres://scyther:scyther@localhost:5432/scyther';
 const jwtSecret = 'a-secret-with-at-least-32-characters';
 const required = {
   DATABASE_URL: databaseUrl,
+  AMQP_URL: 'amqp://localhost:5672',
   JWT_SECRET: jwtSecret,
   S3_BUCKET: 'scyther-videos',
 };
@@ -13,6 +14,8 @@ describe('loadConfig', () => {
   test('fills in the defaults, with S3 on AWS and videos up to 2 GiB', () => {
     expect(loadConfig(required)).toEqual({
       databaseUrl,
+      amqpUrl: 'amqp://localhost:5672',
+      outboxPollIntervalMs: 1000,
       port: 3000,
       jwtSecret,
       jwtTtlSeconds: 3600,
@@ -85,6 +88,8 @@ describe('loadConfig', () => {
     ['S3_SECRET_KEY', { S3_ACCESS_KEY: 'scyther' }],
     ['S3_SECRET_KEY', { S3_SECRET_KEY: 'scyther-secret' }],
     ['UPLOAD_PART_BYTES', { UPLOAD_PART_BYTES: '1024' }],
+    ['AMQP_URL', { AMQP_URL: 'http://localhost:5672' }],
+    ['OUTBOX_POLL_INTERVAL_MS', { OUTBOX_POLL_INTERVAL_MS: '0' }],
     ['MAX_VIDEO_BYTES', { MAX_VIDEO_BYTES: '0' }],
     ['S3_FORCE_PATH_STYLE', { S3_FORCE_PATH_STYLE: 'maybe' }],
   ])('refuses an invalid %s', (name, override) => {
@@ -93,7 +98,7 @@ describe('loadConfig', () => {
 
   test('names the missing variables', () => {
     expect(() => loadConfig({})).toThrow(
-      /DATABASE_URL[\s\S]*JWT_SECRET[\s\S]*S3_BUCKET/,
+      /DATABASE_URL[\s\S]*AMQP_URL[\s\S]*JWT_SECRET[\s\S]*S3_BUCKET/,
     );
   });
 });

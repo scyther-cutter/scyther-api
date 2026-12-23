@@ -3,6 +3,7 @@ import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import amqp from 'amqplib';
 import { RedisClient, SQL } from 'bun';
 import { createS3Client, startStack } from './stack';
+import { waitFor } from './wait-for';
 
 const stack = await startStack();
 
@@ -57,12 +58,3 @@ describe('test stack', () => {
     expect(await object.Body?.transformToString()).toBe('v');
   });
 });
-
-async function waitFor<T>(attempt: () => Promise<T | false>): Promise<T> {
-  for (let i = 0; i < 50; i++) {
-    const result = await attempt();
-    if (result) return result;
-    await Bun.sleep(20);
-  }
-  throw new Error('timed out');
-}

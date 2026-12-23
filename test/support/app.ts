@@ -1,6 +1,7 @@
 import { startStack } from './stack';
+import { startTcpProxy } from './tcp-proxy';
 
-let loaded: Promise<typeof import('@/app')> | undefined;
+let loaded: ReturnType<typeof load> | undefined;
 
 async function load() {
   const stack = await startStack();
@@ -13,7 +14,16 @@ async function load() {
   process.env.S3_ACCESS_KEY = stack.s3.accessKeyId;
   process.env.S3_SECRET_KEY = stack.s3.secretAccessKey;
   process.env.S3_FORCE_PATH_STYLE = 'true';
-  return import('@/app');
+  const amqpUrl = new URL(stack.amqpUrl);
+  const broker = await startTcpProxy({
+    host: amqpUrl.hostname,
+    port: Number(amqpUrl.port),
+  });
+  amqpUrl.host = `127.0.0.1:${broker.port}`;
+  process.env.AMQP_URL = amqpUrl.toString();
+  process.env.OUTBOX_POLL_INTERVAL_MS = '50';
+  const { createApp } = await import('@/app');
+  return { createApp, broker };
 }
 
 export function publicEndpoint(endpoint: string) {
@@ -24,11 +34,12 @@ export function publicEndpoint(endpoint: string) {
 
 export async function createTestApp() {
   loaded ??= load();
-  const { createApp } = await loaded;
+  const { createApp, broker } = await loaded;
   const app = createApp();
 
   return {
     app,
+    broker,
     request: (path: string, init?: RequestInit) =>
       app.handle(new Request(`http://localhost${path}`, init)),
   };

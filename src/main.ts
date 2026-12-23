@@ -1,4 +1,4 @@
-import { config, sql } from '@/container';
+import { config, messagePublisher, sql } from '@/container';
 import logger from '@lucas-pmelo/logger';
 import { createApp } from './app';
 import { startTracing } from './observability/tracing';
@@ -9,10 +9,14 @@ const tracing = startTracing('scyther-api', {
 const app = createApp();
 const server = Bun.serve({ port: config.port, fetch: app.handle });
 
+app.start();
+
 logger.info({ message: 'Server started', port: config.port });
 
 async function shutdown() {
   await server.stop();
+  await app.stop();
+  await messagePublisher.close();
   await sql.close();
   await tracing.shutdown();
 

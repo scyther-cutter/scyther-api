@@ -1,5 +1,7 @@
+import { AmqpMessagePublisher } from '@/adapters/output/amqp/amqp-message-publisher';
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
 import { argon2PasswordHasher } from '@/adapters/output/password/argon2-password-hasher';
+import { PostgresOutbox } from '@/adapters/output/postgres/outbox';
 import { PostgresUserRepository } from '@/adapters/output/postgres/user-repository';
 import { PostgresVideoRepository } from '@/adapters/output/postgres/video-repository';
 import { createS3Client } from '@/adapters/output/s3/s3-client';
@@ -21,6 +23,13 @@ export const passwordHasher = argon2PasswordHasher;
 export const userRepository = new PostgresUserRepository(sql);
 
 export const videoRepository = new PostgresVideoRepository(sql);
+
+export const outbox = new PostgresOutbox(sql);
+
+export const messagePublisher = new AmqpMessagePublisher({
+  url: config.amqpUrl,
+  timeoutMs: 5000,
+});
 
 export const objectStorage = new S3ObjectStorage({
   client: createS3Client(config.s3),

@@ -1,0 +1,10 @@
+import type { OutgoingMessage } from './message-publisher';
+
+export type PublishBatch = (
+  messages: OutgoingMessage[],
+) => Promise<OutgoingMessage[]>;
+
+export interface Outbox {
+  publishPending(limit: number, publish: PublishBatch): Promise<void>;
+  countPending(): Promise<number>;
+}

@@ -6,6 +6,11 @@ import type {
   PresignPartsInput,
   StoredObject,
 } from '@/application/ports/object-storage';
+import type {
+  MessagePublisher,
+  OutgoingMessage,
+} from '@/application/ports/message-publisher';
+import type { Outbox, PublishBatch } from '@/application/ports/outbox';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
 import type { TokenService } from '@/application/ports/token-service';
 import { AppError } from '@/domain/errors';
@@ -120,6 +125,31 @@ export class FakeObjectStorage implements ObjectStorage {
       partNumber: index + 1,
       url: `https://s3.test/${input.key}?uploadId=${input.uploadId}&partNumber=${index + 1}&expires=${input.expiresInSeconds}`,
     }));
+  }
+}
+
+export class InMemoryOutbox implements Outbox {
+  pending: OutgoingMessage[] = [];
+
+  async publishPending(limit: number, publish: PublishBatch) {
+    const published = await publish(this.pending.slice(0, limit));
+    this.pending = this.pending.filter(
+      (message) => !published.includes(message),
+    );
+  }
+
+  async countPending() {
+    return this.pending.length;
+  }
+}
+
+export class FakeMessagePublisher implements MessagePublisher {
+  readonly published: OutgoingMessage[] = [];
+  readonly refused = new Set<OutgoingMessage>();
+
+  async publish(message: OutgoingMessage) {
+    if (this.refused.has(message)) throw new Error('nacked');
+    this.published.push(message);
   }
 }
 
