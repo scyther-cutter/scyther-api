@@ -5,22 +5,23 @@ import type {
 import { HttpStatus } from '@/libs/http';
 import logger from '@lucas-pmelo/logger';
 import { status } from 'elysia';
-import { VideoPresenter } from './presenters/video.presenter';
+import { CreatedVideoPresenter } from './presenters/created-video.presenter';
 
 export class CreateVideoController {
   constructor(private readonly createVideoUseCase: CreateVideoUseCase) {}
 
   async create(userId: string, body: Omit<CreateVideoInput, 'userId'>) {
-    const { video, upload } = await this.createVideoUseCase.execute({
+    const created = await this.createVideoUseCase.execute({
       ...body,
       userId,
     });
 
-    logger.info({ message: 'Video created', userId, videoId: video.id });
-
-    return status(HttpStatus.CREATED, {
-      video: VideoPresenter.toHttp(video),
-      upload,
+    logger.info({
+      message: 'Video created',
+      userId,
+      videoId: created.video.id,
     });
+
+    return status(HttpStatus.CREATED, CreatedVideoPresenter.toHttp(created));
   }
 }
