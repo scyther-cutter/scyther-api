@@ -7,6 +7,8 @@ export type VideoStatus =
   | 'EXPIRED'
   | 'ABANDONED';
 
+export const SIZE_MISMATCH = 'SIZE_MISMATCH';
+
 export type FrameFormat = 'PNG' | 'JPEG';
 
 export type Video = {

@@ -202,6 +202,7 @@ describe('POST /videos', () => {
   test.each([
     ['fps 0.1', { fps: 0.1 }],
     ['fps 5', { fps: 5 }],
+    ['a content type in upper case', { contentType: 'Video/MP4' }],
     ['a file name of 255 characters', { filename: '🎬'.repeat(255) }],
   ])('accepts %s', async (_, override) => {
     const { token } = await signedIn();

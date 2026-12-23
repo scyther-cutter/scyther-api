@@ -1,4 +1,4 @@
-import type { VideoStatus } from '@/domain/video/entities/video';
+import { SIZE_MISMATCH, type VideoStatus } from '@/domain/video/entities/video';
 
 export type VideoState = {
   status: VideoStatus;
@@ -7,13 +7,16 @@ export type VideoState = {
   errorCode?: string;
 };
 
+export type ProcessingEvent = {
+  type: 'PROCESSING_STARTED' | 'PROCESSING_COMPLETED' | 'PROCESSING_FAILED';
+  occurredAt: Date;
+};
+
 export type VideoTrigger =
   | { type: 'UPLOAD_COMPLETED' }
   | { type: 'UPLOAD_SIZE_MISMATCHED' }
   | { type: 'UPLOAD_TIMED_OUT' }
-  | { type: 'PROCESSING_STARTED'; occurredAt: Date }
-  | { type: 'PROCESSING_COMPLETED'; occurredAt: Date }
-  | { type: 'PROCESSING_FAILED'; occurredAt: Date }
+  | ProcessingEvent
   | { type: 'REPROCESS_REQUESTED'; at: Date }
   | { type: 'EXPIRATION_REACHED'; at: Date };
 
@@ -73,7 +76,7 @@ export function decideTransition(
   if (!to) return discard('INVALID_TRANSITION');
 
   if (trigger.type === 'REPROCESS_REQUESTED') {
-    if (video.errorCode === 'SIZE_MISMATCH') return discard('SOURCE_DELETED');
+    if (video.errorCode === SIZE_MISMATCH) return discard('SOURCE_DELETED');
     if (hasExpired(video, trigger.at)) return discard('PAST_EXPIRATION');
   }
   if (trigger.type === 'EXPIRATION_REACHED' && !hasExpired(video, trigger.at)) {
@@ -83,9 +86,17 @@ export function decideTransition(
   return { type: 'transition', to };
 }
 
+function isProcessingEvent(trigger: VideoTrigger): trigger is ProcessingEvent {
+  return (
+    trigger.type === 'PROCESSING_STARTED' ||
+    trigger.type === 'PROCESSING_COMPLETED' ||
+    trigger.type === 'PROCESSING_FAILED'
+  );
+}
+
 function isFromPreviousExecution(video: VideoState, trigger: VideoTrigger) {
   return (
-    'occurredAt' in trigger &&
+    isProcessingEvent(trigger) &&
     video.queuedAt !== undefined &&
     trigger.occurredAt < video.queuedAt
   );

@@ -17,7 +17,7 @@ export const createVideoSchema = {
     filename: t.String({ examples: ['holiday.mp4'] }),
     sizeBytes: t.Integer({ minimum: 1, examples: [52_428_800] }),
     contentType: t.String({
-      pattern: '^video/[\\x21-\\x7e][\\x20-\\x7e]*$',
+      pattern: '^[Vv][Ii][Dd][Ee][Oo]/[\\x21-\\x7e][\\x20-\\x7e]*$',
       maxLength: 255,
       examples: ['video/mp4'],
     }),
