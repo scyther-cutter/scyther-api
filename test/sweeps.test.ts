@@ -110,11 +110,39 @@ const requestsFor = async (videoId: string) =>
     published_at: Date | null;
   }[];
 
+const markPublished = (videoId: string) => sql`
+  UPDATE outbox SET published_at = ${new Date()}
+  WHERE payload->>'correlationId' = ${videoId} AND published_at IS NULL
+`;
+
+async function requestedVideo() {
+  const video = await queuedVideo();
+  await markPublished(video.id);
+  return video;
+}
+
 describe('videos stuck in the queue', () => {
+  test('waits for a request that is still in the outbox, and 30 min after it leaves', async () => {
+    const { id } = await queuedVideo();
+
+    advance(3 * hourMs);
+    await app.jobs.requeueStuckVideos.runOnce();
+    expect(await requestsFor(id)).toHaveLength(1);
+
+    await markPublished(id);
+    advance(29 * minuteMs);
+    await app.jobs.requeueStuckVideos.runOnce();
+    expect(await requestsFor(id)).toHaveLength(1);
+
+    advance(2 * minuteMs);
+    await app.jobs.requeueStuckVideos.runOnce();
+    expect(await requestsFor(id)).toHaveLength(2);
+  });
+
   test('requests the processing again after 30 min without processing-started', async () => {
     const tracing = startTracing('scyther-api-test');
     try {
-      const { id } = await queuedVideo();
+      const { id } = await requestedVideo();
       const before = await storedVideo(id);
 
       advance(31 * minuteMs);
@@ -140,10 +168,11 @@ describe('videos stuck in the queue', () => {
   });
 
   test('requests it once per 30 min, however often the sweep runs', async () => {
-    const { id } = await queuedVideo();
+    const { id } = await requestedVideo();
 
     advance(31 * minuteMs);
     await app.jobs.requeueStuckVideos.runOnce();
+    await markPublished(id);
     advance(29 * minuteMs);
     await app.jobs.requeueStuckVideos.runOnce();
     expect(await requestsFor(id)).toHaveLength(2);
@@ -154,7 +183,7 @@ describe('videos stuck in the queue', () => {
   });
 
   test('leaves alone a video queued for less than 30 min', async () => {
-    const { id } = await queuedVideo();
+    const { id } = await requestedVideo();
 
     advance(29 * minuteMs);
     await app.jobs.requeueStuckVideos.runOnce();
@@ -163,7 +192,7 @@ describe('videos stuck in the queue', () => {
   });
 
   test('leaves alone a video that is already processing', async () => {
-    const { id } = await queuedVideo();
+    const { id } = await requestedVideo();
     await sql`UPDATE videos SET status = 'PROCESSING' WHERE id = ${id}`;
 
     advance(31 * minuteMs);
@@ -217,7 +246,7 @@ describe('with two replicas', () => {
   const cases = [
     ['abandonStaleUploads', uploadedVideo, 'videos'],
     ['expireVideos', failedVideo, 'videos'],
-    ['requeueStuckVideos', queuedVideo, 'videos'],
+    ['requeueStuckVideos', requestedVideo, 'videos'],
     ['pruneMessages', publishedRequest, 'outbox'],
   ] as const;
 
