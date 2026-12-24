@@ -24,19 +24,27 @@ export class RequeueStuckVideosUseCase {
   async execute(): Promise<SweepResult> {
     const { stuckAfterMs, batchSize } = this.options;
     const now = this.clock.now();
+    const requestedBefore = new Date(now.getTime() - stuckAfterMs);
     const videos = await this.videoRepository.listStuckInQueue(
-      new Date(now.getTime() - stuckAfterMs),
+      requestedBefore,
       batchSize,
     );
-    return sweepAll(videos, (video) => this.requeue(video, now));
+    return sweepAll(videos, (video) =>
+      this.requeue(video, requestedBefore, now),
+    );
   }
 
-  private async requeue(video: Video, at: Date): Promise<boolean> {
+  private async requeue(
+    video: Video,
+    requestedBefore: Date,
+    at: Date,
+  ): Promise<boolean> {
     const user = await this.userRepository.findById(video.userId);
     if (!user) throw new Error(`Video ${video.id} has no owner`);
 
     return this.videoRepository.requestAgain(
       video.id,
+      requestedBefore,
       processVideoCommand(video, user.email, at),
     );
   }

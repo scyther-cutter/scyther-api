@@ -129,19 +129,26 @@ export class InMemoryVideoRepository implements VideoRepository {
   }
 
   async listStuckInQueue(requestedBefore: Date, limit: number) {
-    const requestedAt = ({ id, queuedAt }: Video) =>
-      this.requestedAgainAt.get(id) ?? queuedAt;
-    return this.videos
-      .filter((video) => video.status === 'QUEUED')
-      .filter((video) => requestedAt(video)! < requestedBefore)
-      .slice(0, limit);
+    return this.stuckInQueue(requestedBefore).slice(0, limit);
   }
 
-  async requestAgain(videoId: string, command: ProcessVideoCommand) {
-    const queued = this.videos.some(
-      (video) => video.id === videoId && video.status === 'QUEUED',
-    );
-    if (!queued) return false;
+  private stuckInQueue(requestedBefore: Date) {
+    return this.videos
+      .filter((video) => video.status === 'QUEUED')
+      .filter((video) => this.lastRequestOf(video)! < requestedBefore);
+  }
+
+  private lastRequestOf({ id, queuedAt }: Video) {
+    return this.requestedAgainAt.get(id) ?? queuedAt;
+  }
+
+  async requestAgain(
+    videoId: string,
+    requestedBefore: Date,
+    command: ProcessVideoCommand,
+  ) {
+    const stuck = this.stuckInQueue(requestedBefore);
+    if (!stuck.some((video) => video.id === videoId)) return false;
     this.requestedAgainAt.set(videoId, new Date(command.occurredAt));
     this.commands.push(command);
     return true;

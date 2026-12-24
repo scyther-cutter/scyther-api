@@ -152,6 +152,7 @@ export class PostgresVideoRepository implements VideoRepository {
 
   requestAgain(
     videoId: string,
+    requestedBefore: Date,
     command: ProcessVideoCommand,
   ): Promise<boolean> {
     const headers = currentTraceHeaders();
@@ -161,6 +162,7 @@ export class PostgresVideoRepository implements VideoRepository {
         UPDATE videos
         SET updated_at = ${this.clock.now()}
         WHERE id = ${videoId} AND status = 'QUEUED'
+          AND updated_at < ${requestedBefore}
         RETURNING id
       `;
       if (updated.length === 0) return false;

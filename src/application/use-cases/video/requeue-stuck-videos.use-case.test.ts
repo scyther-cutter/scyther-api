@@ -78,6 +78,16 @@ describe('RequeueStuckVideosUseCase', () => {
     expect(videos.commands).toEqual([]);
   });
 
+  test('requests nothing when another replica did it in the meantime', async () => {
+    const { useCase, videos } = setup();
+    videos.videos.push(stuck());
+    videos.requestedAgainAt.set(stuck().id, new Date(now));
+    videos.listStuckInQueue = async () => [stuck()];
+
+    expect(await useCase.execute()).toEqual({ affected: 0, errors: [] });
+    expect(videos.commands).toEqual([]);
+  });
+
   test('reports a video whose owner is missing and goes on with the others', async () => {
     const { useCase, videos } = setup();
     videos.videos.push({ ...stuck(), id: 'orphan', userId: 'gone' }, stuck());

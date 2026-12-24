@@ -25,7 +25,11 @@ export interface VideoRepository {
   listStaleUploads(createdBefore: Date, limit: number): Promise<Video[]>;
   listExpired(at: Date, limit: number): Promise<Video[]>;
   listStuckInQueue(requestedBefore: Date, limit: number): Promise<Video[]>;
-  requestAgain(videoId: string, command: ProcessVideoCommand): Promise<boolean>;
+  requestAgain(
+    videoId: string,
+    requestedBefore: Date,
+    command: ProcessVideoCommand,
+  ): Promise<boolean>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
   applyMessageOnce(
     messageId: string,
