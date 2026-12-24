@@ -6,7 +6,7 @@ import {
 } from '@/domain/video/entities/video';
 import type {
   ChangeVideo,
-  DeleteFiles,
+  BeforeDelete,
   ListOwnedVideos,
   VideoRepository,
   VideoTransition,
@@ -194,7 +194,7 @@ export class PostgresVideoRepository implements VideoRepository {
   deleteOwned(
     id: string,
     userId: string,
-    deleteFiles: DeleteFiles,
+    beforeDelete: BeforeDelete,
   ): Promise<boolean> {
     return this.sql.begin(async (tx) => {
       const [row]: VideoRow[] = await tx`
@@ -204,7 +204,7 @@ export class PostgresVideoRepository implements VideoRepository {
       `;
       if (!row) return false;
 
-      await deleteFiles(toVideo(row));
+      await beforeDelete(toVideo(row));
       await tx`DELETE FROM videos WHERE id = ${id}`;
       return true;
     });

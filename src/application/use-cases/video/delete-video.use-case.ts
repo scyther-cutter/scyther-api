@@ -25,24 +25,23 @@ export class DeleteVideoUseCase {
     const deleted = await this.videoRepository.deleteOwned(
       videoId,
       userId,
-      (video) => this.deleteFiles(video),
+      async (video) => {
+        if (isActive(video.status)) throw videoActive();
+        await this.deleteFiles(video);
+      },
     );
     if (!deleted) throw videoNotFound();
   }
 
   private async deleteFiles(video: Video): Promise<void> {
-    if (isActive(video.status)) throw videoActive();
-
     if (video.status === 'PENDING_UPLOAD') {
       await this.objectStorage.abortMultipartUpload(
         video.sourceKey,
         video.uploadId,
       );
     }
-    await Promise.all(
-      [video.sourceKey, ...outputKeysOf(video)].map((key) =>
-        this.objectStorage.deleteObject(key),
-      ),
-    );
+    for (const key of [...outputKeysOf(video), video.sourceKey]) {
+      await this.objectStorage.deleteObject(key);
+    }
   }
 }

@@ -63,6 +63,21 @@ describe('DeleteVideoUseCase', () => {
     expect(videos.videos).toEqual([video]);
   });
 
+  test.each(files.slice(1))(
+    'keeps the video and its source when %s cannot be deleted',
+    async (key) => {
+      const { execute, storage, video, videos } = setup({
+        status: 'COMPLETED',
+      });
+      storage.deleteFailures.set(key, new Error('S3 is down'));
+
+      await expect(execute()).rejects.toThrow('S3 is down');
+
+      expect(videos.videos).toEqual([video]);
+      expect(storage.objects.has(video.sourceKey)).toBe(true);
+    },
+  );
+
   test.each(['QUEUED', 'PROCESSING'] as const)(
     'refuses a video in %s',
     async (status) => {

@@ -202,8 +202,10 @@ existem são ignorados. Em `PENDING_UPLOAD`, o multipart é abortado antes. Em `
   pelas do banco: um reprocessamento que falha limpa as colunas, mas os arquivos da execução anterior continuam no S3.
 - A linha fica travada enquanto os arquivos são apagados. Um reprocessamento pedido no mesmo instante espera e
   responde 404, em vez de ir para a fila sem o source.
-- Se o S3 falhar ou não responder em 10 s, a resposta é 500 e o vídeo continua na listagem, para a pessoa tentar de
-  novo.
+- Os arquivos são apagados um por vez, com o source por último, para que uma falha no meio não deixe na listagem um
+  vídeo que aceita reprocessamento sem ter o source.
+- Se o S3 falhar, ou se uma das chamadas passar de 10 s, a resposta é 500 e o vídeo continua na listagem, para a
+  pessoa tentar de novo. Até lá, o `.zip` ou a miniatura podem já ter sido apagados.
 - Um evento do worker que chega depois recebe ack e vai para o log, com `VIDEO_NOT_FOUND`.
 
 ## Tempo real
