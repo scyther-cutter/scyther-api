@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from 'bun:test';
 import { ListPartsCommand } from '@aws-sdk/client-s3';
 import { startTracing } from '@/observability/tracing';
 import { createTestApp } from './support/app';
@@ -24,6 +31,13 @@ const s3AcceptsTheClock = () =>
     () => true,
     () => false,
   );
+
+const discardUploadsOfOtherTests = () =>
+  sql`DELETE FROM videos WHERE status = 'PENDING_UPLOAD'`;
+
+beforeEach(async () => {
+  await discardUploadsOfOtherTests();
+});
 
 afterEach(async () => {
   setSystemTime();
