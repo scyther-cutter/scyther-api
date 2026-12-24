@@ -72,7 +72,7 @@ export function decideTransition(
   video: VideoState,
   trigger: VideoTrigger,
 ): Decision {
-  if (isFromPreviousExecution(video, trigger)) return discard('STALE_EVENT');
+  if (isFromAnotherExecution(video, trigger)) return discard('STALE_EVENT');
 
   const to = transitions[video.status][trigger.type];
   if (!to) return discard('INVALID_TRANSITION');
@@ -96,7 +96,7 @@ function isProcessingEvent(trigger: VideoTrigger): trigger is ProcessingEvent {
   );
 }
 
-function isFromPreviousExecution(video: VideoState, trigger: VideoTrigger) {
+function isFromAnotherExecution(video: VideoState, trigger: VideoTrigger) {
   if (!isProcessingEvent(trigger)) return false;
   if (trigger.execution !== undefined) {
     return trigger.execution !== video.reprocessCount;
