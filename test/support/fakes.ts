@@ -27,6 +27,7 @@ import type { Progress } from '@/domain/video/value-objects/progress';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
   ChangeVideo,
+  DeleteFiles,
   ListOwnedVideos,
   VideoRepository,
   VideoTransition,
@@ -161,6 +162,14 @@ export class InMemoryVideoRepository implements VideoRepository {
     if (index === -1) return false;
     this.videos[index] = video;
     if (command) this.commands.push(command);
+    return true;
+  }
+
+  async deleteOwned(id: string, userId: string, deleteFiles: DeleteFiles) {
+    const video = await this.findOwned(id, userId);
+    if (!video) return false;
+    await deleteFiles(video);
+    this.videos.splice(this.videos.indexOf(video), 1);
     return true;
   }
 

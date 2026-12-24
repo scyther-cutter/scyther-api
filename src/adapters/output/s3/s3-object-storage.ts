@@ -25,7 +25,7 @@ const invalidPartsErrors = new Set([
   'EntityTooSmall',
 ]);
 
-const abortTimeoutMs = 10_000;
+const deletionTimeoutMs = 10_000;
 
 export type S3ObjectStorageSettings = {
   client: S3Client;
@@ -119,7 +119,7 @@ export class S3ObjectStorage implements ObjectStorage {
           Key: key,
           UploadId: uploadId,
         }),
-        { abortSignal: AbortSignal.timeout(abortTimeoutMs) },
+        { abortSignal: AbortSignal.timeout(deletionTimeoutMs) },
       );
     } catch (error) {
       const alreadyGone =
@@ -151,6 +151,7 @@ export class S3ObjectStorage implements ObjectStorage {
   async deleteObject(key: string): Promise<void> {
     await this.settings.client.send(
       new DeleteObjectCommand({ Bucket: this.settings.bucket, Key: key }),
+      { abortSignal: AbortSignal.timeout(deletionTimeoutMs) },
     );
   }
 }

@@ -1,6 +1,7 @@
 import Elysia from 'elysia';
 import { completeUploadRoute } from './complete-upload/complete-upload.route';
 import { createVideoRoute } from './create-video/create-video.route';
+import { deleteVideoRoute } from './delete-video/delete-video.route';
 import { downloadVideoRoute } from './download-video/download-video.route';
 import { getThumbnailRoute } from './get-thumbnail/get-thumbnail.route';
 import { getVideoRoute } from './get-video/get-video.route';
@@ -19,6 +20,7 @@ export const videoRoutes = () => {
   app.use(downloadVideoRoute());
   app.use(getThumbnailRoute());
   app.use(reprocessVideoRoute());
+  app.use(deleteVideoRoute());
 
   return app;
 };
