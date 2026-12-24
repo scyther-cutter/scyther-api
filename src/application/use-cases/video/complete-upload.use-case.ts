@@ -1,4 +1,5 @@
 import type { Clock } from '@/application/ports/clock';
+import type { Counter } from '@/application/ports/counter';
 import type {
   CompletedPart,
   ObjectStorage,
@@ -53,6 +54,7 @@ export class CompleteUploadUseCase {
     private readonly userRepository: UserRepository,
     private readonly objectStorage: ObjectStorage,
     private readonly statusPublisher: StatusPublisher,
+    private readonly queuedVideos: Counter,
     private readonly clock: Clock,
   ) {}
 
@@ -113,7 +115,10 @@ export class CompleteUploadUseCase {
       command: processVideoCommand(queued, user.email, queuedAt),
     });
 
-    return applied ? queued : this.findVideo(video.id, video.userId);
+    if (!applied) return this.findVideo(video.id, video.userId);
+
+    this.queuedVideos.inc();
+    return queued;
   }
 
   private async applyTransition(transition: VideoTransition): Promise<boolean> {

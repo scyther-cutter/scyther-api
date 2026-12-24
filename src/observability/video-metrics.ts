@@ -1,5 +1,11 @@
 import { Counter } from 'prom-client';
 
+export const queuedVideos = new Counter({
+  name: 'scyther_api_videos_queued_total',
+  help: 'Processing requests accepted, from uploads and reprocessing.',
+  registers: [],
+});
+
 export const completedVideos = new Counter({
   name: 'scyther_api_videos_completed_total',
   help: 'Videos whose processing completed.',

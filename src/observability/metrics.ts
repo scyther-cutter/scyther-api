@@ -12,6 +12,7 @@ import {
   completedVideos,
   discardedEvents,
   failedVideos,
+  queuedVideos,
 } from './video-metrics';
 
 export type MetricsSources = {
@@ -51,6 +52,7 @@ export function metrics({
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
   for (const metric of [
+    queuedVideos,
     completedVideos,
     failedVideos,
     discardedEvents,

@@ -3,6 +3,7 @@ import type { Video } from '@/domain/video/entities/video';
 import {
   aUser,
   aVideo,
+  FakeCounter,
   FakeObjectStorage,
   FakeStatusPublisher,
   fixedClock,
@@ -23,11 +24,13 @@ const setup = (overrides: Partial<Video> = {}, sizeBytes = 1000) => {
     lastModified: new Date('2026-12-12T11:59:00Z'),
   });
   const statuses = new FakeStatusPublisher();
+  const queuedVideos = new FakeCounter();
   const useCase = new CompleteUploadUseCase(
     videos,
     users,
     storage,
     statuses,
+    queuedVideos,
     fixedClock('2026-12-12T12:00:00Z'),
   );
   const execute = () =>
@@ -36,7 +39,15 @@ const setup = (overrides: Partial<Video> = {}, sizeBytes = 1000) => {
       videoId: video.id,
       parts: [{ partNumber: 1, etag: '"etag"' }],
     });
-  return { execute, statuses, storage, useCase, video, videos };
+  return {
+    execute,
+    queuedVideos,
+    statuses,
+    storage,
+    useCase,
+    video,
+    videos,
+  };
 };
 
 describe('CompleteUploadUseCase', () => {
@@ -46,6 +57,15 @@ describe('CompleteUploadUseCase', () => {
     const queued = await execute();
 
     expect(statuses.published).toEqual([queued]);
+  });
+
+  test('counts the video once, however often it is confirmed', async () => {
+    const { execute, queuedVideos } = setup();
+
+    await execute();
+    await execute();
+
+    expect(queuedVideos.value).toBe(1);
   });
 
   test('announces that the video failed by its size', async () => {
@@ -111,7 +131,7 @@ describe('CompleteUploadUseCase', () => {
   });
 
   test('returns the stored state when another confirmation wins the race', async () => {
-    const { execute, storage, videos } = setup();
+    const { execute, queuedVideos, storage, videos } = setup();
     const findObject = storage.findObject.bind(storage);
     storage.findObject = async (key) => {
       videos.videos[0] = aVideo({ status: 'PROCESSING' });
@@ -120,6 +140,7 @@ describe('CompleteUploadUseCase', () => {
 
     expect(await execute()).toMatchObject({ status: 'PROCESSING' });
     expect(videos.commands).toEqual([]);
+    expect(queuedVideos.value).toBe(0);
   });
 
   test('refuses with UPLOAD_EXPIRED when the video is abandoned meanwhile', async () => {
@@ -134,7 +155,7 @@ describe('CompleteUploadUseCase', () => {
   });
 
   test('fails the video and deletes the source when the size differs', async () => {
-    const { execute, storage, video, videos } = setup({}, 999);
+    const { execute, queuedVideos, storage, video, videos } = setup({}, 999);
 
     await expect(execute()).rejects.toMatchObject({ code: 'SIZE_MISMATCH' });
 
@@ -143,6 +164,7 @@ describe('CompleteUploadUseCase', () => {
     ]);
     expect(storage.objects.has(video.sourceKey)).toBe(false);
     expect(videos.commands).toEqual([]);
+    expect(queuedVideos.value).toBe(0);
   });
 
   test('keeps the video pending when the upload no longer exists', async () => {

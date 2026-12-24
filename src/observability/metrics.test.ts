@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import logger from '@lucas-pmelo/logger';
 import { metrics, type MetricsSources } from './metrics';
+import { queuedVideos } from './video-metrics';
 
 const unavailable = async () => {
   throw new Error('connection refused');
@@ -24,6 +25,14 @@ test('exposes the pending messages of the outbox', async () => {
 test('exposes the age of the oldest pending message of the outbox', async () => {
   expect(await exposedBy({ oldestPendingSeconds: async () => 12.5 })).toContain(
     '\nscyther_api_outbox_oldest_pending_seconds 12.5\n',
+  );
+});
+
+test('exposes the requested videos before the first request', async () => {
+  queuedVideos.reset();
+
+  expect(await exposedBy({})).toContain(
+    '\nscyther_api_videos_queued_total 0\n',
   );
 });
 

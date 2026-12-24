@@ -3,6 +3,7 @@ import type { Video } from '@/domain/video/entities/video';
 import {
   aUser,
   aVideo,
+  FakeCounter,
   FakeStatusPublisher,
   fixedClock,
   InMemoryUserRepository,
@@ -29,15 +30,17 @@ const setup = (overrides: Partial<Video> = {}) => {
   const users = new InMemoryUserRepository();
   users.users.push(aUser());
   const statuses = new FakeStatusPublisher();
+  const queuedVideos = new FakeCounter();
   const useCase = new ReprocessVideoUseCase(
     videos,
     users,
     statuses,
+    queuedVideos,
     fixedClock('2026-12-12T12:00:00Z'),
   );
   const execute = (options: Pick<Partial<Video>, 'fps' | 'frameFormat'> = {}) =>
     useCase.execute({ userId: video.userId, videoId: video.id, ...options });
-  return { execute, statuses, users, video, videos };
+  return { execute, queuedVideos, statuses, users, video, videos };
 };
 
 describe('ReprocessVideoUseCase', () => {
@@ -66,6 +69,14 @@ describe('ReprocessVideoUseCase', () => {
     expect(statuses.published).toEqual([queued]);
   });
 
+  test('counts the accepted request', async () => {
+    const { execute, queuedVideos } = setup();
+
+    await execute();
+
+    expect(queuedVideos.value).toBe(1);
+  });
+
   test('keeps the current fps and format when none is requested', async () => {
     const { execute } = setup({ fps: 0.5, frameFormat: 'PNG' });
 
@@ -78,7 +89,7 @@ describe('ReprocessVideoUseCase', () => {
   ] as const)(
     'refuses when the video becomes %s meanwhile',
     async (status, code) => {
-      const { execute, statuses, users, video, videos } = setup();
+      const { execute, queuedVideos, statuses, users, video, videos } = setup();
       const findById = users.findById.bind(users);
       users.findById = async (id) => {
         videos.videos[0] = { ...video, status };
@@ -88,6 +99,7 @@ describe('ReprocessVideoUseCase', () => {
       await expect(execute()).rejects.toMatchObject({ code });
       expect(videos.commands).toEqual([]);
       expect(statuses.published).toEqual([]);
+      expect(queuedVideos.value).toBe(0);
     },
   );
 });

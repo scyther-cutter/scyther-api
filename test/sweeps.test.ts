@@ -10,6 +10,7 @@ import { ListPartsCommand } from '@aws-sdk/client-s3';
 import { startTracing } from '@/observability/tracing';
 import { createTestApp } from './support/app';
 import { contractErrors } from './support/contracts';
+import { metricsReader } from './support/metrics';
 import { startReplica } from './support/replica';
 import { createS3Client, startStack } from './support/stack';
 import { videoClient } from './support/video-client';
@@ -19,6 +20,7 @@ const { app, request } = await createTestApp();
 const stack = await startStack();
 const { objectStorage, sql } = await import('@/container');
 const { uploadedVideo, complete } = videoClient(request);
+const exposedValue = metricsReader(request);
 
 const minuteMs = 60_000;
 const hourMs = 60 * minuteMs;
@@ -158,6 +160,9 @@ describe('videos stuck in the queue', () => {
     try {
       const { id } = await requestedVideo();
       const before = await storedVideo(id);
+      const queuedVideosTotal = await exposedValue(
+        'scyther_api_videos_queued_total',
+      );
 
       advance(31 * minuteMs);
       await app.jobs.requeueStuckVideos.runOnce();
@@ -176,6 +181,9 @@ describe('videos stuck in the queue', () => {
         ...before,
         updated_at: expect.any(Date),
       });
+      expect(await exposedValue('scyther_api_videos_queued_total')).toBe(
+        queuedVideosTotal,
+      );
     } finally {
       await tracing.shutdown();
     }

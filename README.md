@@ -171,6 +171,12 @@ ainda esteja em `PENDING_UPLOAD`.
 | Partes que o S3 não reconhece | 422 `VALIDATION_ERROR` | continua em `PENDING_UPLOAD` |
 | Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` | — |
 
+A métrica `scyther_api_videos_queued_total` conta os pedidos de processamento aceitos: cada vídeo que a
+confirmação leva a `QUEUED` e cada [reprocessamento](#reprocessamento) aceito somam 1. Confirmações repetidas,
+pedidos recusados e o reenvio de vídeos parados pela [varredura](#varreduras) não somam. É um contador por
+réplica (use `sum`), e alimenta o painel "Solicitados" do `scyther-chart`. Se a app cair logo depois do commit,
+aquele pedido fica fora da conta, embora seja processado.
+
 ## Consulta e download
 
 `GET /videos` responde `{ items, nextCursor }`. O `limit` vai de 1 a 100 (padrão 20) e o `status` filtra

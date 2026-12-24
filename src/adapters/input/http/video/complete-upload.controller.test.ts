@@ -3,6 +3,7 @@ import logger from '@lucas-pmelo/logger';
 import { CompleteUploadUseCase } from '@/application/use-cases/video/complete-upload.use-case';
 import {
   aVideo,
+  FakeCounter,
   FakeObjectStorage,
   FakeStatusPublisher,
   fixedClock,
@@ -22,6 +23,7 @@ test('CompleteUploadController answers 200 with the current state, without inter
       new InMemoryUserRepository(),
       new FakeObjectStorage(),
       new FakeStatusPublisher(),
+      new FakeCounter(),
       fixedClock(),
     ),
   );
