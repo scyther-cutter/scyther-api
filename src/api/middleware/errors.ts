@@ -15,6 +15,7 @@ const statusByCode: Record<ErrorCode, number> = {
   NOT_READY: HttpStatus.CONFLICT,
   EXPIRED: HttpStatus.GONE,
   NOT_REPROCESSABLE: HttpStatus.CONFLICT,
+  VIDEO_ACTIVE: HttpStatus.CONFLICT,
 };
 
 const errorBody = (code: string, message: string) => ({

@@ -8,7 +8,7 @@ aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da co
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
 confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
 worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura, o
-reprocessamento, o acompanhamento ao vivo por SSE e as varreduras periódicas.
+reprocessamento, a exclusão, o acompanhamento ao vivo por SSE e as varreduras periódicas.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -100,6 +100,7 @@ bun run dev
 | `GET /videos/:id/download` | Redireciona (302) para o `.zip`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_READY`, 410 `EXPIRED`. |
 | `GET /videos/:id/thumbnail` | Redireciona (302) para a miniatura, com os mesmos erros do download. |
 | `POST /videos/:id/reprocess` | Coloca de novo na fila um vídeo `FAILED` ou `COMPLETED`, com `fps` e `frameFormat` opcionais. Exige token. Responde 202. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_REPROCESSABLE`, 410 `EXPIRED`. |
+| `DELETE /videos/:id` | Exclui o vídeo e os arquivos dele. Exige token. Responde 204. Erros: 404 `VIDEO_NOT_FOUND`, 409 `VIDEO_ACTIVE`. |
 
 ## Autenticação
 
@@ -190,6 +191,20 @@ de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 
 De dois pedidos simultâneos, um responde 202 e o outro, 409. Um evento atrasado da execução anterior é descartado,
 porque o `occurredAt` dele é anterior ao novo `queued_at`. O `.zip` novo substitui o anterior, na mesma chave.
+
+## Exclusão
+
+`DELETE /videos/:id` apaga o source, o `.zip` e a miniatura do S3 e remove a linha do banco. Os arquivos que não
+existem são ignorados. Em `PENDING_UPLOAD`, o multipart é abortado antes. Em `QUEUED` ou `PROCESSING`, a resposta é
+409 `VIDEO_ACTIVE`, porque o worker pode estar trabalhando no vídeo.
+
+- O `.zip` e a miniatura são apagados pelas chaves fixas `outputs/{userId}/{videoId}/frames.zip` e `thumb.jpg`, e não
+  pelas do banco: um reprocessamento que falha limpa as colunas, mas os arquivos da execução anterior continuam no S3.
+- A linha fica travada enquanto os arquivos são apagados. Um reprocessamento pedido no mesmo instante espera e
+  responde 404, em vez de ir para a fila sem o source.
+- Se o S3 falhar ou não responder em 10 s, a resposta é 500 e o vídeo continua na listagem, para a pessoa tentar de
+  novo.
+- Um evento do worker que chega depois recebe ack e vai para o log, com `VIDEO_NOT_FOUND`.
 
 ## Tempo real
 

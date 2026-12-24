@@ -14,6 +14,11 @@ export const isActive = (status: VideoStatus) =>
 
 export const SIZE_MISMATCH = 'SIZE_MISMATCH';
 
+export const outputKeysOf = ({ id, userId }: Pick<Video, 'id' | 'userId'>) => [
+  `outputs/${userId}/${id}/frames.zip`,
+  `outputs/${userId}/${id}/thumb.jpg`,
+];
+
 export type FrameFormat = 'PNG' | 'JPEG';
 
 export type Video = {

@@ -9,7 +9,8 @@ export type ErrorCode =
   | 'SIZE_MISMATCH'
   | 'NOT_READY'
   | 'EXPIRED'
-  | 'NOT_REPROCESSABLE';
+  | 'NOT_REPROCESSABLE'
+  | 'VIDEO_ACTIVE';
 
 export class AppError extends Error {
   constructor(
