@@ -22,6 +22,9 @@ export const loginSchema = {
     ),
     401: errorResponseSchema('Credenciais inválidas (INVALID_CREDENTIALS)'),
     422: errorResponseSchema('Dados inválidos (VALIDATION_ERROR)'),
+    429: errorResponseSchema(
+      'Tentativas demais (TOO_MANY_ATTEMPTS). O header Retry-After diz quantos segundos esperar.',
+    ),
     500: errorResponseSchema('Erro interno do servidor'),
   },
 };

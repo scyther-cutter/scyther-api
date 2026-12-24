@@ -13,6 +13,7 @@ import type {
 import type { Outbox, PublishBatch } from '@/application/ports/outbox';
 import type { PasswordHasher } from '@/application/ports/password-hasher';
 import type { ProgressStore } from '@/application/ports/progress-store';
+import type { RateLimiter } from '@/application/ports/rate-limiter';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { TokenService } from '@/application/ports/token-service';
 import type {
@@ -77,6 +78,24 @@ export class FakeTokenService implements TokenService {
     return token.startsWith('token-for:')
       ? token.slice('token-for:'.length)
       : undefined;
+  }
+}
+
+export class FakeRateLimiter implements RateLimiter {
+  private readonly counts = new Map<string, number>();
+
+  constructor(private readonly limit = Infinity) {}
+
+  async hit(subject: string) {
+    const count = (this.counts.get(subject) ?? 0) + 1;
+    this.counts.set(subject, count);
+    return count <= this.limit
+      ? { allowed: true as const }
+      : { allowed: false as const, retryAfterSeconds: 60 };
+  }
+
+  async reset(subject: string) {
+    this.counts.delete(subject);
   }
 }
 

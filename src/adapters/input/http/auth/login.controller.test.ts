@@ -3,6 +3,7 @@ import { LoginUseCase } from '@/application/use-cases/auth/login.use-case';
 import {
   aUser,
   FakePasswordHasher,
+  FakeRateLimiter,
   FakeTokenService,
   InMemoryUserRepository,
 } from '@test/support/fakes';
@@ -12,7 +13,10 @@ const controller = () => {
   const users = new InMemoryUserRepository();
   users.users.push(aUser());
   return new LoginAuthController(
-    new LoginUseCase(users, new FakePasswordHasher(), new FakeTokenService()),
+    new LoginUseCase(users, new FakePasswordHasher(), new FakeTokenService(), {
+      ip: new FakeRateLimiter(),
+      email: new FakeRateLimiter(),
+    }),
   );
 };
 

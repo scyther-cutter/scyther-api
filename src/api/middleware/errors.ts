@@ -1,4 +1,8 @@
-import { AppError, type ErrorCode } from '@/domain/errors';
+import {
+  AppError,
+  TooManyAttemptsError,
+  type ErrorCode,
+} from '@/domain/errors';
 import { HttpStatus } from '@/libs/http';
 import logger from '@lucas-pmelo/logger';
 import { Elysia } from 'elysia';
@@ -8,6 +12,7 @@ const statusByCode: Record<ErrorCode, number> = {
   EMAIL_TAKEN: HttpStatus.CONFLICT,
   INVALID_CREDENTIALS: HttpStatus.UNAUTHORIZED,
   UNAUTHORIZED: HttpStatus.UNAUTHORIZED,
+  TOO_MANY_ATTEMPTS: HttpStatus.TOO_MANY_REQUESTS,
   TOO_LARGE: HttpStatus.PAYLOAD_TOO_LARGE,
   VIDEO_NOT_FOUND: HttpStatus.NOT_FOUND,
   UPLOAD_EXPIRED: HttpStatus.CONFLICT,
@@ -25,13 +30,16 @@ const errorBody = (code: string, message: string) => ({
 export function errors() {
   return new Elysia({ name: 'errors' }).onError(
     { as: 'global' },
-    ({ code, error, status }) => {
+    ({ code, error, set, status }) => {
       const internalError = () =>
         status(
           HttpStatus.INTERNAL_SERVER_ERROR,
           errorBody('INTERNAL_ERROR', 'Erro interno do servidor.'),
         );
 
+      if (error instanceof TooManyAttemptsError) {
+        set.headers['retry-after'] = String(error.retryAfterSeconds);
+      }
       if (error instanceof AppError) {
         return status(
           statusByCode[error.code],

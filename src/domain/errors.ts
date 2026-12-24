@@ -3,6 +3,7 @@ export type ErrorCode =
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
   | 'UNAUTHORIZED'
+  | 'TOO_MANY_ATTEMPTS'
   | 'TOO_LARGE'
   | 'VIDEO_NOT_FOUND'
   | 'UPLOAD_EXPIRED'
@@ -18,6 +19,15 @@ export class AppError extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+export class TooManyAttemptsError extends AppError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(
+      'TOO_MANY_ATTEMPTS',
+      'Muitas tentativas de login. Tente de novo mais tarde.',
+    );
   }
 }
 
