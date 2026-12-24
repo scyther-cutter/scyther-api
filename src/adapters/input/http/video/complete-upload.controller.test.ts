@@ -8,7 +8,7 @@ import {
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { CompleteUploadController } from './complete-upload.controller';
 
 test('CompleteUploadController answers 200 with the current state, without internal keys', async () => {

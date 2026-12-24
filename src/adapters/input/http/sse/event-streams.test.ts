@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readEvents } from '../../../../../test/support/event-stream';
+import { readEvents } from '@test/support/event-stream';
 import { EventStreams } from './event-streams';
 
 function eventStreams() {

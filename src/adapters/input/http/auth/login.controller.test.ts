@@ -5,7 +5,7 @@ import {
   FakePasswordHasher,
   FakeTokenService,
   InMemoryUserRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { LoginAuthController } from './login.controller';
 
 const controller = () => {

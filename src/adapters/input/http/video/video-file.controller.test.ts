@@ -5,7 +5,7 @@ import {
   FakeObjectStorage,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { VideoFileController } from './video-file.controller';
 
 test.each([

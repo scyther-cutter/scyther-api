@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test';
-import { waitFor } from '../../../../test/support/wait-for';
+import { waitFor } from '@test/support/wait-for';
 import logger from '@lucas-pmelo/logger';
 import type { RedisClient } from 'bun';
 import { RedisSubscriber } from './redis-subscriber';

@@ -5,7 +5,7 @@ import {
   FakeObjectStorage,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { CreateVideoController } from './create-video.controller';
 
 describe('CreateVideoController', () => {

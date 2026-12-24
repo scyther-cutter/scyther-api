@@ -5,7 +5,7 @@ import {
   aVideo,
   FakeStatusPublisher,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { ApplyWorkerEventUseCase } from './apply-worker-event.use-case';
 
 const queuedAt = new Date('2026-12-12T12:00:00Z');

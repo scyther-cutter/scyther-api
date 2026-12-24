@@ -2,13 +2,13 @@ import { expect, spyOn, test } from 'bun:test';
 import { EventStreams } from '@/adapters/input/http/sse/event-streams';
 import { FollowVideosUseCase } from '@/application/use-cases/video/follow-videos.use-case';
 import logger from '@lucas-pmelo/logger';
-import { readEvents } from '../../../../../test/support/event-stream';
+import { readEvents } from '@test/support/event-stream';
 import {
   aUser,
   FakeVideoUpdates,
   InMemoryProgressStore,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { StreamVideoEventsController } from './stream-video-events.controller';
 
 test('StreamVideoEventsController ends the stream, so the client reconnects, when it cannot follow the videos', async () => {

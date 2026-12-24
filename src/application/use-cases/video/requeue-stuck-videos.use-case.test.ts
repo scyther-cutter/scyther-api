@@ -5,7 +5,7 @@ import {
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { RequeueStuckVideosUseCase } from './requeue-stuck-videos.use-case';
 
 const minuteMs = 60_000;

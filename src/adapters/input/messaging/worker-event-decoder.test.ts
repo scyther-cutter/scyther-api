@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { exampleOf } from '../../../../test/support/worker-events';
+import { exampleOf } from '@test/support/worker-events';
 import { decodeWorkerEvent, MalformedEventError } from './worker-event-decoder';
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value));

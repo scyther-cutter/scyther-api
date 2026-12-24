@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Elysia } from 'elysia';
-import { FakeTokenService } from '../../../test/support/fakes';
+import { FakeTokenService } from '@test/support/fakes';
 import { authenticated } from './auth';
 import { errors } from './errors';
 

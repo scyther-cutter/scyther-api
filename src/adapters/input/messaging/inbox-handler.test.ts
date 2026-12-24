@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import logger from '@lucas-pmelo/logger';
 import type { ConsumeMessage } from 'amqplib';
-import { exampleOf } from '../../../../test/support/worker-events';
+import { exampleOf } from '@test/support/worker-events';
 import { InboxHandler, type QueueSender } from './inbox-handler';
 
 const content = Buffer.from(JSON.stringify(await exampleOf('completed')));

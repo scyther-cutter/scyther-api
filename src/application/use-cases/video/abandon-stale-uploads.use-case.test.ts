@@ -5,7 +5,7 @@ import {
   FakeStatusPublisher,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { AbandonStaleUploadsUseCase } from './abandon-stale-uploads.use-case';
 
 const hourMs = 3_600_000;

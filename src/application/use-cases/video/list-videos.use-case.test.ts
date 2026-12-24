@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  aVideo,
-  InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+import { aVideo, InMemoryVideoRepository } from '@test/support/fakes';
 import { ListVideosUseCase } from './list-videos.use-case';
 
 const { userId } = aVideo();

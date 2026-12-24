@@ -4,7 +4,7 @@ import {
   aVideo,
   InMemoryProgressStore,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { GetVideoController } from './get-video.controller';
 
 test('GetVideoController answers 200 with the progress, without internal keys', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import logger from '@lucas-pmelo/logger';
-import { aUser, InMemoryUserRepository } from '../../../../test/support/fakes';
+import { aUser, InMemoryUserRepository } from '@test/support/fakes';
 import { GetCurrentUserUseCase } from './get-current-user.use-case';
 
 describe('GetCurrentUserUseCase', () => {
