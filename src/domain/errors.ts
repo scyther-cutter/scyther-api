@@ -8,7 +8,8 @@ export type ErrorCode =
   | 'UPLOAD_EXPIRED'
   | 'SIZE_MISMATCH'
   | 'NOT_READY'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  | 'NOT_REPROCESSABLE';
 
 export class AppError extends Error {
   constructor(
@@ -24,3 +25,6 @@ export const unauthorized = () =>
 
 export const videoNotFound = () =>
   new AppError('VIDEO_NOT_FOUND', 'Vídeo não encontrado.');
+
+export const videoExpired = () =>
+  new AppError('EXPIRED', 'Este vídeo expirou. Envie-o de novo.');

@@ -50,7 +50,7 @@ async function videoOf(userId: string, status: string) {
     )
     VALUES (
       ${id}, ${userId}, 'aula1.mp4', 'video/mp4', 1000, 1, 'JPEG', ${status},
-      'source', 'upload', now()
+      'source', 'upload', ${new Date('2026-12-01T14:03:12.481Z')}
     )
   `;
   return { id, userId };

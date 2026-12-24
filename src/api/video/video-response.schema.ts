@@ -2,6 +2,8 @@ import { t } from 'elysia';
 
 export const frameFormatSchema = t.Union([t.Literal('PNG'), t.Literal('JPEG')]);
 
+export const fpsSchema = t.Number({ minimum: 0.1, maximum: 5, examples: [1] });
+
 export const videoStatusSchema = t.Union([
   t.Literal('PENDING_UPLOAD'),
   t.Literal('QUEUED'),

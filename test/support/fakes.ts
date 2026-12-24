@@ -325,6 +325,7 @@ export const aVideo = (overrides: Partial<Video> = {}): Video => ({
   status: 'PENDING_UPLOAD',
   sourceKey: 'uploads/user/video/source',
   uploadId: 'upload-1',
+  reprocessCount: 0,
   createdAt: new Date('2026-12-12T11:00:00Z'),
   ...overrides,
 });

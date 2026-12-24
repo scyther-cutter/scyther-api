@@ -8,7 +8,7 @@ aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da co
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
 confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
 worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura, o
-acompanhamento ao vivo por SSE e as varreduras periódicas.
+reprocessamento, o acompanhamento ao vivo por SSE e as varreduras periódicas.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -99,6 +99,7 @@ bun run dev
 | `GET /videos/:id` | Vídeo com o último progresso. Exige token. Responde 404 `VIDEO_NOT_FOUND`. |
 | `GET /videos/:id/download` | Redireciona (302) para o `.zip`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_READY`, 410 `EXPIRED`. |
 | `GET /videos/:id/thumbnail` | Redireciona (302) para a miniatura, com os mesmos erros do download. |
+| `POST /videos/:id/reprocess` | Coloca de novo na fila um vídeo `FAILED` ou `COMPLETED`, com `fps` e `frameFormat` opcionais. Exige token. Responde 202. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_REPROCESSABLE`, 410 `EXPIRED`. |
 
 ## Autenticação
 
@@ -165,11 +166,30 @@ Além dos dados do envio, o vídeo traz, quando existem, `expiresAt`, o resultad
 `durationSeconds` e `zipSizeBytes`) e o motivo da falha (`error: { code, message }`).
 
 `GET /videos/:id` acrescenta `progress: { percent, updatedAt }`, lido da chave `video:{id}:progress` que o
-worker grava no Redis. Sem progresso guardado, ou sem resposta do Redis em 1 s, o campo não vem.
+worker grava no Redis. Sem progresso guardado, ou sem resposta do Redis em 1 s, o campo não vem. O progresso
+anterior ao último `queued_at` também fica de fora, aqui e no SSE: é de antes de um reprocessamento, e o worker o
+guarda por 1 h.
 
 `/download` e `/thumbnail` respondem 302 para uma URL pré-assinada de 5 minutos, com o host de
 `S3_PUBLIC_ENDPOINT`. Um vídeo `COMPLETED` com `expiresAt` vencido já responde 410 `EXPIRED`, mesmo antes
 de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
+
+## Reprocessamento
+
+`POST /videos/:id/reprocess` coloca de novo na fila um vídeo `FAILED` ou `COMPLETED`. O corpo pode ser omitido, e
+`fps` e `frameFormat` não informados continuam como estão. Numa transação só, o vídeo volta para `QUEUED` com novo
+`queued_at`, o `reprocess_count` sobe, o resultado e o erro são limpos, e outro `cmd.video.process` vai para a
+`outbox`, com `messageId` novo. O `expires_at` não muda, porque depende do source.
+
+| Situação | Resposta |
+|---|---|
+| `PENDING_UPLOAD`, `QUEUED`, `PROCESSING` ou `ABANDONED` | 409 `NOT_REPROCESSABLE` |
+| `FAILED` por `SIZE_MISMATCH`, porque o source foi apagado | 409 `NOT_REPROCESSABLE` |
+| `EXPIRED`, ou `FAILED`/`COMPLETED` com `expires_at` vencido | 410 `EXPIRED` |
+| Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` |
+
+De dois pedidos simultâneos, um responde 202 e o outro, 409. Um evento atrasado da execução anterior é descartado,
+porque o `occurredAt` dele é anterior ao novo `queued_at`. O `.zip` novo substitui o anterior, na mesma chave.
 
 ## Tempo real
 

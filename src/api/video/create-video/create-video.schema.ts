@@ -1,6 +1,7 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
 import { t } from 'elysia';
 import {
+  fpsSchema,
   frameFormatSchema,
   videoResponseSchema,
 } from '../video-response.schema';
@@ -21,7 +22,7 @@ export const createVideoSchema = {
       maxLength: 255,
       examples: ['video/mp4'],
     }),
-    fps: t.Optional(t.Number({ minimum: 0.1, maximum: 5, examples: [1] })),
+    fps: t.Optional(fpsSchema),
     frameFormat: t.Optional(frameFormatSchema),
   }),
   response: {

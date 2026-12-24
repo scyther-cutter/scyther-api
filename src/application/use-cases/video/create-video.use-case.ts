@@ -68,6 +68,7 @@ export class CreateVideoUseCase {
       status: 'PENDING_UPLOAD',
       sourceKey,
       uploadId,
+      reprocessCount: 0,
       createdAt: this.clock.now(),
     };
     await this.videoRepository.create(video);

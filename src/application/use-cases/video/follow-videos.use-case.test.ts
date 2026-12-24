@@ -155,3 +155,20 @@ test('stops watching a video that no longer exists', async () => {
   expect(updates.progress.size).toBe(0);
   expect(statuses).toEqual([]);
 });
+
+test('drops the stored progress of the execution before a reprocessing', async () => {
+  const { videos, updates, store, percents } = following();
+  const video = aVideo({
+    status: 'QUEUED',
+    queuedAt: new Date('2026-12-12T12:00:01Z'),
+  });
+  videos.videos.push(video);
+  store.progress.set(video.id, progressAt(100));
+  updates.statuses.get(userId)!.received(video.id);
+  await settled();
+
+  updates.progress.get(video.id)!.subscribed();
+  await settled();
+
+  expect(percents).toEqual([]);
+});

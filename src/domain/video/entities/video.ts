@@ -27,6 +27,7 @@ export type Video = {
   status: VideoStatus;
   sourceKey: string;
   uploadId: string;
+  reprocessCount: number;
   createdAt: Date;
   queuedAt?: Date;
   startedAt?: Date;

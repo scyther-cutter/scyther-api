@@ -26,6 +26,7 @@ type VideoRow = {
   status: VideoStatus;
   source_key: string;
   upload_id: string;
+  reprocess_count: number;
   created_at: Date;
   queued_at: Date | null;
   started_at: Date | null;
@@ -54,6 +55,7 @@ const toVideo = (row: VideoRow): Video => ({
   status: row.status,
   sourceKey: row.source_key,
   uploadId: row.upload_id,
+  reprocessCount: row.reprocess_count,
   createdAt: row.created_at,
   queuedAt: row.queued_at ?? undefined,
   startedAt: row.started_at ?? undefined,
@@ -243,6 +245,9 @@ async function update(
   const updated: { id: string }[] = await tx`
     UPDATE videos
     SET status = ${video.status},
+        fps = ${video.fps},
+        frame_format = ${video.frameFormat},
+        reprocess_count = ${video.reprocessCount},
         queued_at = ${video.queuedAt ?? null},
         started_at = ${video.startedAt ?? null},
         completed_at = ${video.completedAt ?? null},
