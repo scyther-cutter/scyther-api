@@ -15,10 +15,15 @@ import type { PasswordHasher } from '@/application/ports/password-hasher';
 import type { ProgressStore } from '@/application/ports/progress-store';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { TokenService } from '@/application/ports/token-service';
+import type {
+  UpdatesListener,
+  VideoSummary,
+  VideoUpdates,
+} from '@/application/ports/video-updates';
 import { AppError } from '@/domain/errors';
 import type { User } from '@/domain/user/entities/user';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
-import type { Video } from '@/domain/video/entities/video';
+import { isActive, type Video } from '@/domain/video/entities/video';
 import type { Progress } from '@/domain/video/value-objects/progress';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
@@ -99,6 +104,12 @@ export class InMemoryVideoRepository implements VideoRepository {
       .filter((video) => !after || position(video) < position(after))
       .toSorted((a, b) => (position(a) < position(b) ? 1 : -1))
       .slice(0, limit);
+  }
+
+  async listActive(userId: string) {
+    return this.videos.filter(
+      (video) => video.userId === userId && isActive(video.status),
+    );
   }
 
   async applyTransition({ from, video, command }: VideoTransition) {
@@ -191,6 +202,25 @@ export class FakeStatusPublisher implements StatusPublisher {
 
   async publish(video: Video) {
     this.published.push(video);
+  }
+}
+
+export class FakeVideoUpdates implements VideoUpdates {
+  readonly statuses = new Map<string, UpdatesListener<VideoSummary>>();
+  readonly progress = new Map<string, UpdatesListener<Progress>>();
+
+  onStatus(userId: string, listener: UpdatesListener<VideoSummary>) {
+    this.statuses.set(userId, listener);
+    return () => {
+      this.statuses.delete(userId);
+    };
+  }
+
+  onProgress(videoId: string, listener: UpdatesListener<Progress>) {
+    this.progress.set(videoId, listener);
+    return () => {
+      this.progress.delete(videoId);
+    };
   }
 }
 

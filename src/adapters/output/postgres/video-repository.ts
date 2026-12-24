@@ -1,7 +1,8 @@
-import type {
-  FrameFormat,
-  Video,
-  VideoStatus,
+import {
+  activeStatuses,
+  type FrameFormat,
+  type Video,
+  type VideoStatus,
 } from '@/domain/video/entities/video';
 import type {
   ChangeVideo,
@@ -99,6 +100,14 @@ export class PostgresVideoRepository implements VideoRepository {
         ${after ? this.sql`AND (created_at, id) < (${after.createdAt}, ${after.id}::uuid)` : this.sql``}
       ORDER BY created_at DESC, id DESC
       LIMIT ${limit}
+    `;
+    return rows.map(toVideo);
+  }
+
+  async listActive(userId: string): Promise<Video[]> {
+    const rows: VideoRow[] = await this.sql`
+      SELECT * FROM videos
+      WHERE user_id = ${userId} AND status IN ${this.sql(activeStatuses)}
     `;
     return rows.map(toVideo);
   }

@@ -6,6 +6,7 @@ import { PublishOutboxUseCase } from '@/application/use-cases/outbox/publish-out
 import { ApplyWorkerEventUseCase } from '@/application/use-cases/video/apply-worker-event.use-case';
 import {
   config,
+  eventStreams,
   messagePublisher,
   outbox,
   statusPublisher,
@@ -18,9 +19,11 @@ const inboxQueue = 'scyther-api.inbox';
 const reconnectDelayMs = 1000;
 const inboxTimeoutMs = 10_000;
 const republishDelayMs = 1000;
+const idleTimeoutSeconds = 60;
 
 export type App = {
   handle(request: Request): Promise<Response>;
+  listen(port: number): Bun.Server<undefined>;
   start(): void;
   stop(): Promise<void>;
 };
@@ -47,13 +50,18 @@ export function createApp(): App {
     (message, signal) => inboxHandler.handle(message, signal),
   );
 
+  const handle = traceRequests((request) => server.handle(request));
+
   return {
-    handle: traceRequests((request) => server.handle(request)),
+    handle,
+    listen: (port) =>
+      Bun.serve({ port, idleTimeout: idleTimeoutSeconds, fetch: handle }),
     start() {
       relay.start();
       inbox.start();
     },
     async stop() {
+      eventStreams.closeAll();
       await Promise.all([relay.stop(), inbox.stop()]);
     },
   };

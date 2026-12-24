@@ -7,7 +7,8 @@ Por enquanto, o repositório tem a base do serviço (migrations, rotas de opera�
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
 confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
-worker ao status do vídeo, a listagem, o detalhe com o progresso e o download do `.zip` e da miniatura.
+worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura e o
+acompanhamento ao vivo por SSE.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -94,6 +95,7 @@ bun run dev
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
 | `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
 | `GET /videos` | Lista os vídeos de quem está autenticado, do mais recente ao mais antigo. Aceita `limit`, `cursor` e `status`. Exige token. |
+| `GET /videos/events` | Progresso e mudanças de status ao vivo, por SSE. Exige token no header. |
 | `GET /videos/:id` | Vídeo com o último progresso. Exige token. Responde 404 `VIDEO_NOT_FOUND`. |
 | `GET /videos/:id/download` | Redireciona (302) para o `.zip`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_READY`, 410 `EXPIRED`. |
 | `GET /videos/:id/thumbnail` | Redireciona (302) para a miniatura, com os mesmos erros do download. |
@@ -168,6 +170,35 @@ worker grava no Redis. Sem progresso guardado, ou sem resposta do Redis em 1 s, 
 `S3_PUBLIC_ENDPOINT`. Um vídeo `COMPLETED` com `expiresAt` vencido já responde 410 `EXPIRED`, mesmo antes
 de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 
+## Tempo real
+
+`GET /videos/events` responde `text/event-stream` com os vídeos de quem está autenticado:
+
+| Evento | `data` |
+|---|---|
+| `status` | O vídeo, no mesmo formato de `GET /videos`, a cada mudança de status |
+| `progress` | `{ videoId, percent, updatedAt }` |
+
+```sh
+curl -N "$API/videos/events" -H "$AUTH"
+```
+
+A conexão começa com o último progresso de cada vídeo em `QUEUED` ou `PROCESSING` que já tenha algum. O
+`id` identifica o evento, mas não há replay por `Last-Event-ID`. Depois de reconectar, o cliente deve
+consultar `GET /videos` para ver as mudanças de status que perdeu. A cada 15 s vai um comentário `: heartbeat`.
+
+O `EventSource` do navegador não envia o header `Authorization`, então o front usa `fetch` (por exemplo,
+com `@microsoft/fetch-event-source`). A API encerra a conexão ao receber SIGTERM e quando não consegue ler
+os vídeos ativos no banco, e o cliente deve reconectar também nesses casos.
+
+Qualquer réplica atende qualquer conexão. Cada réplica tem uma única conexão Redis de assinatura,
+compartilhada pelos SSE abertos nela: `user:{userId}:videos` fica assinado enquanto a pessoa está
+conectada, e `video:{id}:progress`, só enquanto o vídeo está ativo. O cliente Redis do Bun não refaz as
+assinaturas quando reconecta, então a app abre outra conexão, assina tudo de novo e repete o snapshot.
+Sem o Redis, o SSE continua aberto, só com heartbeats, e volta sozinho.
+
+A métrica `scyther_api_sse_connections` conta as conexões abertas por réplica (use `sum`).
+
 ## Publicação dos pedidos
 
 Um relay roda em loop dentro da própria app e publica as linhas pendentes da `outbox` na exchange
@@ -231,11 +262,11 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
-relógio, outbox, publicador AMQP, Redis, leitor de progresso e publicador de status) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+relógio, outbox, publicador AMQP, Redis, leitor de progresso, publicador de status, assinante do Redis e conexões SSE) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 

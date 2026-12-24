@@ -1,4 +1,5 @@
 import { AmqpMessagePublisher } from '@/adapters/output/amqp/amqp-message-publisher';
+import { EventStreams } from '@/adapters/input/http/sse/event-streams';
 import { VideoPresenter } from '@/adapters/input/http/video/presenters/video.presenter';
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
 import { argon2PasswordHasher } from '@/adapters/output/password/argon2-password-hasher';
@@ -9,8 +10,11 @@ import { createS3Client } from '@/adapters/output/s3/s3-client';
 import { S3ObjectStorage } from '@/adapters/output/s3/s3-object-storage';
 import { RedisProgressStore } from '@/adapters/output/redis/redis-progress-store';
 import { RedisStatusPublisher } from '@/adapters/output/redis/redis-status-publisher';
+import { RedisSubscriber } from '@/adapters/output/redis/redis-subscriber';
+import { RedisVideoUpdates } from '@/adapters/output/redis/redis-video-updates';
 import { systemClock } from '@/adapters/output/clock/system-clock';
 import { loadConfig } from '@/config';
+import { sseConnections } from '@/observability/stream-metrics';
 import { RedisClient, SQL } from 'bun';
 
 export const config = loadConfig(process.env);
@@ -40,6 +44,19 @@ export const redis = new RedisClient(config.redisUrl, {
 });
 
 export const progressStore = new RedisProgressStore({ redis, timeoutMs: 1000 });
+
+export const redisSubscriber = new RedisSubscriber({
+  connect: () => new RedisClient(config.redisUrl, { autoReconnect: false }),
+  timeoutMs: 3000,
+  reconnectDelayMs: 1000,
+});
+
+export const videoUpdates = new RedisVideoUpdates(redisSubscriber);
+
+export const eventStreams = new EventStreams({
+  heartbeatMs: 15_000,
+  connections: sseConnections,
+});
 
 export const statusPublisher = new RedisStatusPublisher({
   redis,
