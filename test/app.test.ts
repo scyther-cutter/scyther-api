@@ -123,7 +123,7 @@ test('GET /docs/json documents the auth and video routes', async () => {
   expect(document.paths['/auth/login']?.post).toMatchObject({
     tags: ['Auth'],
     ...jsonBodyWith('email', 'password'),
-    responses: { '200': {}, '401': {}, '422': {} },
+    responses: { '200': {}, '401': {}, '422': {}, '429': {} },
   });
   expect(document.paths['/me']?.get).toMatchObject({
     tags: ['Auth'],

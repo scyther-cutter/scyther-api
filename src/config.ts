@@ -23,6 +23,9 @@ const schema = z
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
     JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+    LOGIN_LIMIT_PER_IP: z.coerce.number().int().positive().default(10),
+    LOGIN_LIMIT_PER_EMAIL: z.coerce.number().int().positive().default(5),
+    LOGIN_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
     S3_BUCKET: z.string().min(1),
     S3_REGION: z.string().min(1).default('us-east-1'),
     S3_ENDPOINT: optional(z.url({ protocol: /^https?$/ })),
@@ -61,6 +64,9 @@ export type Config = {
   port: number;
   jwtSecret: string;
   jwtTtlSeconds: number;
+  loginLimitPerIp: number;
+  loginLimitPerEmail: number;
+  loginWindowSeconds: number;
   s3: {
     endpoint?: string;
     region: string;
@@ -94,6 +100,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,
     jwtTtlSeconds: values.JWT_TTL_SECONDS,
+    loginLimitPerIp: values.LOGIN_LIMIT_PER_IP,
+    loginLimitPerEmail: values.LOGIN_LIMIT_PER_EMAIL,
+    loginWindowSeconds: values.LOGIN_WINDOW_SECONDS,
     s3: {
       endpoint: values.S3_ENDPOINT,
       region: values.S3_REGION,

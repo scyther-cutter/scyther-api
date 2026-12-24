@@ -8,7 +8,7 @@ aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da co
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
 confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
 worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura, o
-reprocessamento, a exclusão, o acompanhamento ao vivo por SSE e as varreduras periódicas.
+reprocessamento, a exclusão, o acompanhamento ao vivo por SSE, o limite de tentativas do login e as varreduras periódicas.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -90,7 +90,7 @@ bun run dev
 | `GET /metrics` | Métricas no formato do Prometheus |
 | `GET /docs` | Documentação OpenAPI |
 | `POST /auth/register` | Cria a conta com `name`, `email` e `password`. Responde 201, ou 409 `EMAIL_TAKEN`. |
-| `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. |
+| `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. Com tentativas demais, 429 `TOO_MANY_ATTEMPTS` com `Retry-After`. |
 | `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
 | `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
@@ -119,6 +119,21 @@ respondem 422 `VALIDATION_ERROR`.
 Erros saem sempre como `{ "error": { "code", "message" } }`, com `code` estável em inglês e
 `message` em português. O log de acesso registra método, caminho, status e duração, nunca a query
 string nem o header `Authorization`.
+
+### Limite de tentativas do login
+
+Cada tentativa conta por IP e por e-mail no Redis, em janelas fixas que começam na primeira
+tentativa. Quem passa do limite recebe 429 `TOO_MANY_ATTEMPTS`, com os segundos até o fim da janela
+no header `Retry-After`, mesmo que a senha esteja certa. Um login bem-sucedido zera o contador do
+e-mail, mas não o do IP. Tentativas de um IP já bloqueado não contam para o e-mail.
+
+O IP é o último endereço do `X-Forwarded-For`, o que o ingress acrescenta; os anteriores vêm do
+cliente e são ignorados. Sem o header, como no acesso direto pelo compose, vale só o limite por e-mail.
+O ingress precisa enxergar o IP real do cliente: se o Service dele fizer SNAT
+(`externalTrafficPolicy: Cluster`), muitos usuários dividem o mesmo contador.
+
+Com o Redis fora do ar, o login continua funcionando sem limite e a API registra o aviso
+`Rate limit not applied`. As chaves guardam o hash do e-mail e do IP, nunca o valor.
 
 ## Upload
 
@@ -337,7 +352,7 @@ value objects, a máquina de estados do vídeo, casos de uso, controllers, o cur
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, lock das varreduras, storage S3, hasher, serviço de token,
-relógio, outbox, publicador AMQP, Redis, leitor de progresso, publicador de status, assinante do Redis e conexões SSE) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
+relógio, outbox, publicador AMQP, Redis, leitor de progresso, publicador de status, limitadores do login, assinante do Redis e conexões SSE) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
 
@@ -385,6 +400,9 @@ Não edite uma migration que já está na `main`; crie outra.
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
 | `JWT_TTL_SECONDS` | `3600` | Validade do token. |
+| `LOGIN_LIMIT_PER_IP` | `10` | Tentativas de login por IP em cada janela. |
+| `LOGIN_LIMIT_PER_EMAIL` | `5` | Tentativas de login por e-mail em cada janela. |
+| `LOGIN_WINDOW_SECONDS` | `900` | Duração da janela dos dois limites. |
 | `S3_BUCKET` | obrigatória | |
 | `S3_REGION` | `us-east-1` | |
 | `S3_ENDPOINT` | vazio (AWS) | `http://s3:9000` no compose. |

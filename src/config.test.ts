@@ -28,6 +28,9 @@ describe('loadConfig', () => {
       port: 3000,
       jwtSecret,
       jwtTtlSeconds: 3600,
+      loginLimitPerIp: 10,
+      loginLimitPerEmail: 5,
+      loginWindowSeconds: 900,
       s3: { region: 'us-east-1', forcePathStyle: false },
       s3Bucket: 'scyther-videos',
       maxVideoBytes: 2_147_483_648,
@@ -55,6 +58,21 @@ describe('loadConfig', () => {
       abandonAfterMs: 3_600_000,
       stuckAfterMs: 30_000,
       retentionMs: 172_800_000,
+    });
+  });
+
+  test('reads the login limits from the environment', () => {
+    expect(
+      loadConfig({
+        ...required,
+        LOGIN_LIMIT_PER_IP: '20',
+        LOGIN_LIMIT_PER_EMAIL: '3',
+        LOGIN_WINDOW_SECONDS: '60',
+      }),
+    ).toMatchObject({
+      loginLimitPerIp: 20,
+      loginLimitPerEmail: 3,
+      loginWindowSeconds: 60,
     });
   });
 
@@ -118,6 +136,9 @@ describe('loadConfig', () => {
     ['OUTBOX_POLL_INTERVAL_MS', { OUTBOX_POLL_INTERVAL_MS: '0' }],
     ['STUCK_QUEUED_MINUTES', { STUCK_QUEUED_MINUTES: '0' }],
     ['MAX_VIDEO_BYTES', { MAX_VIDEO_BYTES: '0' }],
+    ['LOGIN_LIMIT_PER_IP', { LOGIN_LIMIT_PER_IP: '0' }],
+    ['LOGIN_LIMIT_PER_EMAIL', { LOGIN_LIMIT_PER_EMAIL: '0' }],
+    ['LOGIN_WINDOW_SECONDS', { LOGIN_WINDOW_SECONDS: '0' }],
     ['S3_FORCE_PATH_STYLE', { S3_FORCE_PATH_STYLE: 'maybe' }],
   ])('refuses an invalid %s', (name, override) => {
     expect(() => loadConfig({ ...required, ...override })).toThrow(name);
