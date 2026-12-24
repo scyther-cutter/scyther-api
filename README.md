@@ -348,7 +348,7 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o relay da outbox, as varreduras, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o limitador de tentativas, a leitura do IP do cliente, o relay da outbox, as varreduras, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
 As instâncias únicas (configuração, conexão com o Postgres, repositórios, lock das varreduras, storage S3, hasher, serviço de token,

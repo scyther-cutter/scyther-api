@@ -45,7 +45,7 @@ describe('RedisRateLimiter', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  test('keeps the e-mail out of Redis and of the logs', async () => {
+  test('warns about each failure, keeping the e-mail out of Redis and of the logs', async () => {
     const sent: string[] = [];
     const limiter = limiterReceiving(async (_, args) => {
       sent.push(...args);
@@ -55,6 +55,10 @@ describe('RedisRateLimiter', () => {
     await limiter.hit('ada@example.com');
     await limiter.reset('ada@example.com');
 
+    expect(warn.mock.calls.map(([entry]) => entry)).toMatchObject([
+      { message: 'Rate limit not applied' },
+      { message: 'Rate limit not cleared' },
+    ]);
     expect(sent.join()).not.toContain('ada@example.com');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('ada@example.com');
   });

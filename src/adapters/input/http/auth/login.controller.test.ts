@@ -22,7 +22,7 @@ const controller = () => {
 
 describe('LoginAuthController', () => {
   test('answers 200 with the token and its expiry as ISO text', async () => {
-    const response = await controller().login({
+    const response = await controller().login('203.0.113.7', {
       email: 'grace@example.com',
       password: 'correct horse',
     });
@@ -36,7 +36,10 @@ describe('LoginAuthController', () => {
 
   test('lets INVALID_CREDENTIALS through', async () => {
     await expect(
-      controller().login({ email: 'grace@example.com', password: 'wrong' }),
+      controller().login('203.0.113.7', {
+        email: 'grace@example.com',
+        password: 'wrong',
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
 });
