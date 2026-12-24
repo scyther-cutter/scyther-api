@@ -305,7 +305,7 @@ então uma mensagem repetida não tem efeito. O ack só sai depois do commit.
 | Situação | O que acontece |
 |---|---|
 | `messageId` já processado | ack |
-| `occurredAt` anterior ao `queued_at` do vídeo, transição inválida ou vídeo inexistente | ack, com log e métrica |
+| `execution` diferente do `reprocess_count` do vídeo, transição inválida ou vídeo inexistente | ack, com log e métrica |
 | Mensagem malformada ou de outra `version` | direto para `scyther-api.inbox.dlq` |
 | Falha ao aplicar, como o Postgres fora ou sem responder em 10 s | `.retry.5s`, depois `.retry.30s`, depois `.dlq` |
 
