@@ -13,19 +13,22 @@ const envelope = {
     .transform((value) => new Date(value)),
 };
 
-const videoId = z.guid();
+const executionOfVideo = {
+  videoId: z.guid(),
+  execution: z.number().int().min(0).optional(),
+};
 
 const schema = z.discriminatedUnion('type', [
   z.object({
     ...envelope,
     type: z.literal('evt.video.processing-started'),
-    payload: z.object({ videoId }),
+    payload: z.object(executionOfVideo),
   }),
   z.object({
     ...envelope,
     type: z.literal('evt.video.completed'),
     payload: z.object({
-      videoId,
+      ...executionOfVideo,
       frameCount: z.number().int().min(1).max(maxInteger),
       durationSeconds: z.number().positive(),
       zipKey: z.string().min(1),
@@ -37,7 +40,7 @@ const schema = z.discriminatedUnion('type', [
     ...envelope,
     type: z.literal('evt.video.failed'),
     payload: z.object({
-      videoId,
+      ...executionOfVideo,
       errorCode: z.string().min(1),
       errorMessage: z.string().min(1),
     }),

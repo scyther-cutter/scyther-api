@@ -46,7 +46,7 @@ const storeOutputs = ({ id, userId }: OwnedVideo) =>
       s3.send(
         new PutObjectCommand({
           Bucket: bucket,
-          Key: `outputs/${userId}/${id}/${name}`,
+          Key: `outputs/${userId}/${id}/0/${name}`,
           Body: name,
         }),
       ),

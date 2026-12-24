@@ -2,7 +2,7 @@ type Event<Type extends string, Payload = unknown> = {
   messageId: string;
   type: Type;
   occurredAt: Date;
-  payload: { videoId: string } & Payload;
+  payload: { videoId: string; execution?: number } & Payload;
 };
 
 export type ProcessingStarted = Event<'evt.video.processing-started'>;

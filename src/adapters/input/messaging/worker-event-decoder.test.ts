@@ -25,6 +25,7 @@ describe('decodeWorkerEvent', () => {
       occurredAt: new Date('2026-12-01T14:03:14.105Z'),
       payload: {
         videoId: '3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01',
+        execution: 0,
         errorCode: 'INVALID_MEDIA',
         errorMessage: 'O arquivo enviado não é um vídeo válido.',
       },
@@ -39,6 +40,25 @@ describe('decodeWorkerEvent', () => {
     );
 
     expect(occurredAt).toEqual(new Date('2026-12-01T14:03:13.020Z'));
+  });
+
+  test('accepts an event from before the execution was sent', async () => {
+    const example = await exampleOf('completed');
+    const { execution: _, ...payload } = example.payload;
+
+    const event = decodeWorkerEvent(encode({ ...example, payload }));
+
+    expect(event.payload.execution).toBeUndefined();
+  });
+
+  test.each([-1, 1.5, '1'])('refuses the execution %p', async (execution) => {
+    const example = await exampleOf('completed');
+
+    expect(() =>
+      decodeWorkerEvent(
+        encode({ ...example, payload: { ...example.payload, execution } }),
+      ),
+    ).toThrow(MalformedEventError);
   });
 
   test.each([

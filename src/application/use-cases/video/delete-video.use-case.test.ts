@@ -28,6 +28,27 @@ const setup = (overrides: Partial<Video> = {}) => {
 };
 
 describe('DeleteVideoUseCase', () => {
+  test('deletes the files of every execution', async () => {
+    const { execute, storage } = setup({
+      status: 'COMPLETED',
+      reprocessCount: 2,
+    });
+    for (const execution of [0, 1, 2]) {
+      for (const name of ['frames.zip', 'thumb.jpg']) {
+        storage.objects.set(`outputs/user/video/${execution}/${name}`, {
+          sizeBytes: 1,
+          lastModified: new Date(),
+        });
+      }
+    }
+
+    await execute();
+
+    expect([...storage.objects.keys()]).toEqual([
+      'uploads/user/another/source',
+    ]);
+  });
+
   test.each(['COMPLETED', 'FAILED', 'EXPIRED', 'ABANDONED'] as const)(
     'deletes a video in %s and only its files',
     async (status) => {

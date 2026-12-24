@@ -12,13 +12,19 @@ const expiresAt = new Date('2026-12-19T12:00:00Z');
 const afterExpiry = new Date('2026-12-19T12:00:01Z');
 
 const stateIn: Record<VideoStatus, VideoState> = {
-  PENDING_UPLOAD: { status: 'PENDING_UPLOAD' },
-  QUEUED: { status: 'QUEUED', queuedAt, expiresAt },
-  PROCESSING: { status: 'PROCESSING', queuedAt, expiresAt },
-  COMPLETED: { status: 'COMPLETED', queuedAt, expiresAt },
-  FAILED: { status: 'FAILED', queuedAt, expiresAt, errorCode: 'NO_VIDEO' },
-  EXPIRED: { status: 'EXPIRED', queuedAt, expiresAt },
-  ABANDONED: { status: 'ABANDONED' },
+  PENDING_UPLOAD: { status: 'PENDING_UPLOAD', reprocessCount: 1 },
+  QUEUED: { status: 'QUEUED', reprocessCount: 1, queuedAt, expiresAt },
+  PROCESSING: { status: 'PROCESSING', reprocessCount: 1, queuedAt, expiresAt },
+  COMPLETED: { status: 'COMPLETED', reprocessCount: 1, queuedAt, expiresAt },
+  FAILED: {
+    status: 'FAILED',
+    reprocessCount: 1,
+    queuedAt,
+    expiresAt,
+    errorCode: 'NO_VIDEO',
+  },
+  EXPIRED: { status: 'EXPIRED', reprocessCount: 1, queuedAt, expiresAt },
+  ABANDONED: { status: 'ABANDONED', reprocessCount: 1 },
 };
 
 const triggers = {
@@ -165,6 +171,33 @@ describe('decideTransition', () => {
     });
   });
 
+  describe('with the execution in the event', () => {
+    const event = { type: 'PROCESSING_COMPLETED' } as const;
+
+    test.each([0, 2])(
+      'discards execution %i of a video in execution 1, even if it occurred later',
+      (execution) => {
+        expect(
+          decideTransition(stateIn.QUEUED, {
+            ...event,
+            occurredAt: later,
+            execution,
+          }),
+        ).toEqual({ type: 'discard', reason: 'STALE_EVENT' });
+      },
+    );
+
+    test('accepts the current execution whatever the clock of the worker says', () => {
+      expect(
+        decideTransition(stateIn.QUEUED, {
+          ...event,
+          occurredAt: new Date('2026-12-12T11:59:59Z'),
+          execution: 1,
+        }),
+      ).toEqual({ type: 'transition', to: 'COMPLETED' });
+    });
+  });
+
   test('accepts an event that occurred exactly when the video was queued', () => {
     expect(
       decideTransition(stateIn.QUEUED, {
@@ -189,7 +222,7 @@ describe('decideTransition', () => {
   test('refuses to reprocess a video whose source was deleted by SIZE_MISMATCH', () => {
     expect(
       decideTransition(
-        { status: 'FAILED', errorCode: 'SIZE_MISMATCH' },
+        { status: 'FAILED', reprocessCount: 0, errorCode: 'SIZE_MISMATCH' },
         { type: 'REPROCESS_REQUESTED', at: later },
       ),
     ).toEqual({ type: 'discard', reason: 'SOURCE_DELETED' });
@@ -215,7 +248,7 @@ describe('decideTransition', () => {
   test('does not expire a video that never got an expiration', () => {
     expect(
       decideTransition(
-        { status: 'FAILED', errorCode: 'SIZE_MISMATCH' },
+        { status: 'FAILED', reprocessCount: 0, errorCode: 'SIZE_MISMATCH' },
         { type: 'EXPIRATION_REACHED', at: afterExpiry },
       ),
     ).toEqual({ type: 'discard', reason: 'NOT_EXPIRED_YET' });

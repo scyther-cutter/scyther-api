@@ -57,6 +57,7 @@ function apply(
   const decision = decideTransition(video, {
     type: triggers[event.type],
     occurredAt: event.occurredAt,
+    execution: event.payload.execution,
   });
   if (decision.type === 'discard') {
     return { outcome: 'discarded', reason: decision.reason };

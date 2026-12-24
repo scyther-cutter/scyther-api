@@ -63,7 +63,7 @@ describe('ReprocessVideoUseCase', () => {
     expect(videos.commands).toMatchObject([
       {
         occurredAt: '2026-12-12T12:00:00.000Z',
-        payload: { fps: 2.5, frameFormat: 'PNG' },
+        payload: { execution: 2, fps: 2.5, frameFormat: 'PNG' },
       },
     ]);
     expect(statuses.published).toEqual([queued]);

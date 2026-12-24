@@ -21,8 +21,8 @@ const get = (path: string, token: string) =>
   request(path, { headers: { authorization: `Bearer ${token}` } });
 
 const keysOf = (userId: string, id: string) => ({
-  zip: `outputs/${userId}/${id}/frames.zip`,
-  thumbnail: `outputs/${userId}/${id}/thumb.jpg`,
+  zip: `outputs/${userId}/${id}/0/frames.zip`,
+  thumbnail: `outputs/${userId}/${id}/0/thumb.jpg`,
 });
 
 async function storedVideo(

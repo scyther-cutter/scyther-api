@@ -140,10 +140,10 @@ describe('worker events', () => {
         frame_count: 312,
         duration_seconds: '312.4',
         zip_key:
-          'outputs/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01/frames.zip',
+          'outputs/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01/0/frames.zip',
         zip_size_bytes: '50331648',
         thumbnail_key:
-          'outputs/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01/thumb.jpg',
+          'outputs/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/3f6c1e2a-8b4d-4c1f-9a7e-2d5b6c8e9f01/0/thumb.jpg',
       },
     ],
     [
@@ -185,15 +185,20 @@ describe('worker events', () => {
     expect((await storedVideo(video.id)).status).toBe('QUEUED');
   });
 
-  test('discards an event of a previous execution', async () => {
+  test('discards an event without the execution that occurred before the video was queued', async () => {
     const video = await queuedVideo();
     const name = 'scyther_api_events_discarded_total{reason="STALE_EVENT"}';
     const before = await metric(name);
     app.start();
 
-    await publish(
-      await eventFor(video, 'completed', new Date(queuedAt.getTime() - 1)),
+    const event = await eventFor(
+      video,
+      'completed',
+      new Date(queuedAt.getTime() - 1),
     );
+    delete event.payload.execution;
+
+    await publish(event);
     await logged(warn, {
       message: 'Worker event discarded',
       videoId: video.id,

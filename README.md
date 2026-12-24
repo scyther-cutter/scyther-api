@@ -210,8 +210,10 @@ de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 | `EXPIRED`, ou `FAILED`/`COMPLETED` com `expires_at` vencido | 410 `EXPIRED` |
 | Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` |
 
-De dois pedidos simultâneos, um responde 202 e o outro, 409. Um evento atrasado da execução anterior é descartado,
-porque o `occurredAt` dele é anterior ao novo `queued_at`. O `.zip` novo substitui o anterior, na mesma chave.
+De dois pedidos simultâneos, um responde 202 e o outro, 409. O `reprocess_count` identifica a execução: vai
+no campo `execution` do pedido, e o worker o repete nos eventos. Um evento de outra execução é descartado, mesmo
+que tenha ocorrido depois do reprocessamento. Num evento sem o campo, vale o horário: é descartado se o
+`occurredAt` for anterior ao `queued_at`. Cada execução grava o `.zip` na própria chave.
 
 ## Exclusão
 
@@ -219,8 +221,10 @@ porque o `occurredAt` dele é anterior ao novo `queued_at`. O `.zip` novo substi
 existem são ignorados. Em `PENDING_UPLOAD`, o multipart é abortado antes. Em `QUEUED` ou `PROCESSING`, a resposta é
 409 `VIDEO_ACTIVE`, porque o worker pode estar trabalhando no vídeo.
 
-- O `.zip` e a miniatura são apagados pelas chaves fixas `outputs/{userId}/{videoId}/frames.zip` e `thumb.jpg`, e não
-  pelas do banco: um reprocessamento que falha limpa as colunas, mas os arquivos da execução anterior continuam no S3.
+- O `.zip` e a miniatura de todas as execuções são apagados pelas chaves fixas
+  `outputs/{userId}/{videoId}/{execution}/frames.zip` e `thumb.jpg`, de 0 ao `reprocess_count`, e pelas antigas, sem
+  a execução. As do banco não bastam: um reprocessamento limpa as colunas, mas os arquivos da execução anterior
+  continuam no S3.
 - A linha fica travada enquanto os arquivos são apagados. Um reprocessamento pedido no mesmo instante espera e
   responde 404, em vez de ir para a fila sem o source.
 - Os arquivos são apagados um por vez, com o source por último, para que uma falha no meio não deixe na listagem um

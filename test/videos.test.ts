@@ -288,6 +288,7 @@ describe('POST /videos/:id/complete', () => {
       attempt: 1,
       payload: {
         videoId: video.id,
+        execution: 0,
         userId: video.user.id,
         userEmail: video.user.email,
         sourceKey: video.source.Key,
