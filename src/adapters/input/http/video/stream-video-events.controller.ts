@@ -2,6 +2,7 @@ import type { EventStreams } from '@/adapters/input/http/sse/event-streams';
 import type { FollowVideosUseCase } from '@/application/use-cases/video/follow-videos.use-case';
 import logger from '@lucas-pmelo/logger';
 import { VideoProgressPresenter } from './presenters/video-progress.presenter';
+import { VideoPresenter } from './presenters/video.presenter';
 
 export class StreamVideoEventsController {
   constructor(
@@ -12,7 +13,9 @@ export class StreamVideoEventsController {
   stream(userId: string): Response {
     return this.eventStreams.open((stream) =>
       this.followVideosUseCase.execute(userId, {
-        statusChanged: (video) => stream.send('status', video),
+        ready: () => stream.send('ready', {}),
+        statusChanged: (video) =>
+          stream.send('status', VideoPresenter.toHttp(video)),
         progressed: (videoId, progress) =>
           stream.send('progress', {
             videoId,

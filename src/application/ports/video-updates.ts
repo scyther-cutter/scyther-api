@@ -1,7 +1,4 @@
-import type { VideoStatus } from '@/domain/video/entities/video';
 import type { Progress } from '@/domain/video/value-objects/progress';
-
-export type VideoSummary = { id: string; status: VideoStatus };
 
 export type UpdatesListener<T> = {
   subscribed(): void;
@@ -11,9 +8,9 @@ export type UpdatesListener<T> = {
 export type CancelSubscription = () => void;
 
 export interface VideoUpdates {
-  onStatus(
+  onStatusChange(
     userId: string,
-    listener: UpdatesListener<VideoSummary>,
+    listener: UpdatesListener<string>,
   ): CancelSubscription;
   onProgress(
     videoId: string,

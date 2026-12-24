@@ -15,12 +15,12 @@ test('ignores a message it cannot read and keeps listening', () => {
   const received: unknown[] = [];
 
   try {
-    updates.onStatus('user-1', {
+    updates.onStatusChange('user-1', {
       subscribed: () => {},
-      received: (video) => received.push(video),
+      received: (videoId) => received.push(videoId),
     });
     channel!.received('oops');
-    channel!.received(JSON.stringify({ id: 'video-1', status: 'UNKNOWN' }));
+    channel!.received(JSON.stringify({ status: 'QUEUED' }));
     const video = {
       id: '0193f2a1-0000-7000-8000-0000000000a1',
       status: 'QUEUED',
@@ -28,7 +28,7 @@ test('ignores a message it cannot read and keeps listening', () => {
     };
     channel!.received(JSON.stringify(video));
 
-    expect(received).toEqual([video]);
+    expect(received).toEqual([video.id]);
     expect(warn).toHaveBeenCalledTimes(2);
   } finally {
     warn.mockRestore();

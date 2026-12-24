@@ -3,7 +3,7 @@ export type EventStream = {
   close(): void;
 };
 
-export type EventSource = (stream: EventStream) => () => void;
+export type EventProducer = (stream: EventStream) => () => void;
 
 export type EventStreamsOptions = {
   heartbeatMs: number;
@@ -18,14 +18,15 @@ const headers = {
 
 export class EventStreams {
   private readonly closers = new Set<() => void>();
+  private closed = false;
 
   constructor(private readonly options: EventStreamsOptions) {}
 
-  open(source: EventSource): Response {
+  open(producer: EventProducer): Response {
     let release = () => {};
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
-        release = this.connect(controller, source);
+        release = this.connect(controller, producer);
       },
       cancel: () => release(),
     });
@@ -33,18 +34,19 @@ export class EventStreams {
     return new Response(body, { headers });
   }
 
-  closeAll(): void {
+  close(): void {
+    this.closed = true;
     for (const close of this.closers) close();
   }
 
   private connect(
     controller: ReadableStreamDefaultController<Uint8Array>,
-    source: EventSource,
+    producer: EventProducer,
   ): () => void {
     const { heartbeatMs, connections } = this.options;
     const encoder = new TextEncoder();
     let open = true;
-    let stopSource = () => {};
+    let stopProducer = () => {};
 
     const write = (text: string) => {
       if (open) controller.enqueue(encoder.encode(`${text}\n\n`));
@@ -56,7 +58,7 @@ export class EventStreams {
       clearInterval(heartbeat);
       this.closers.delete(close);
       connections.dec();
-      stopSource();
+      stopProducer();
     };
     const close = () => {
       if (!open) return;
@@ -67,13 +69,15 @@ export class EventStreams {
     connections.inc();
     this.closers.add(close);
     write(': connected');
-    stopSource = source({
+    stopProducer = producer({
       send: (event, data) =>
         write(
           `event: ${event}\nid: ${Bun.randomUUIDv7()}\ndata: ${JSON.stringify(data)}`,
         ),
       close,
     });
+
+    if (this.closed) close();
 
     return release;
   }
