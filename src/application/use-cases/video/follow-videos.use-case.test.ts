@@ -172,3 +172,27 @@ test('drops the stored progress of the execution before a reprocessing', async (
 
   expect(percents).toEqual([]);
 });
+
+test('drops the progress from before a reprocessing it was not told about', async () => {
+  const { videos, updates, store, percents } = following();
+  const video = aVideo({
+    status: 'PROCESSING',
+    queuedAt: new Date('2026-12-12T11:59:00Z'),
+  });
+  videos.videos.push(video);
+  updates.statuses.get(userId)!.subscribed();
+  await settled();
+  store.progress.set(video.id, progressAt(100));
+  videos.videos[0] = {
+    ...video,
+    status: 'QUEUED',
+    queuedAt: new Date('2026-12-12T12:00:01Z'),
+  };
+
+  updates.statuses.get(userId)!.subscribed();
+  await settled();
+  updates.progress.get(video.id)!.subscribed();
+  await settled();
+
+  expect(percents).toEqual([]);
+});

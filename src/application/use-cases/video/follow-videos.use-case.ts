@@ -27,7 +27,10 @@ export class FollowVideosUseCase {
   ) {}
 
   execute(userId: string, follower: VideosFollower): StopFollowing {
-    const watched = new Map<string, CancelSubscription>();
+    const watched = new Map<
+      string,
+      { queuedAt?: Date; cancel: CancelSubscription }
+    >();
     let stopped = false;
     let lastStep = Promise.resolve();
 
@@ -39,14 +42,23 @@ export class FollowVideosUseCase {
         });
     };
 
-    const watch = (video: Video) => {
-      if (stopped || watched.has(video.id)) return;
-      watched.set(video.id, this.watchProgress(video, follower));
+    const unwatch = (videoId: string) => {
+      watched.get(videoId)?.cancel();
+      watched.delete(videoId);
     };
 
-    const unwatch = (videoId: string) => {
-      watched.get(videoId)?.();
-      watched.delete(videoId);
+    const watch = (video: Video) => {
+      if (stopped) return;
+      const { id, queuedAt } = video;
+      const current = watched.get(id);
+      if (current && current.queuedAt?.getTime() === queuedAt?.getTime()) {
+        return;
+      }
+      unwatch(id);
+      watched.set(id, {
+        queuedAt,
+        cancel: this.watchProgress(video, follower),
+      });
     };
 
     const watchActiveVideos = async () => {
