@@ -25,7 +25,7 @@ export class RedisRateLimiter implements RateLimiter {
 
   async hit(subject: string): Promise<RateLimitResult> {
     const { limit, windowSeconds } = this.options;
-    const reply = await this.send('EVAL', [
+    const reply = await this.send('Rate limit not applied', 'EVAL', [
       countInWindow,
       '1',
       this.keyOf(subject),
@@ -42,7 +42,7 @@ export class RedisRateLimiter implements RateLimiter {
   }
 
   async reset(subject: string): Promise<void> {
-    await this.send('DEL', [this.keyOf(subject)]);
+    await this.send('Rate limit not cleared', 'DEL', [this.keyOf(subject)]);
   }
 
   private keyOf(subject: string): string {
@@ -50,7 +50,11 @@ export class RedisRateLimiter implements RateLimiter {
     return `rate-limit:${this.options.name}:${digest}`;
   }
 
-  private async send(command: string, args: string[]): Promise<unknown> {
+  private async send(
+    failure: string,
+    command: string,
+    args: string[],
+  ): Promise<unknown> {
     const { redis, timeoutMs, name } = this.options;
     try {
       return await withDeadline(
@@ -64,7 +68,7 @@ export class RedisRateLimiter implements RateLimiter {
       );
     } catch (error) {
       logger.warn({
-        message: 'Rate limit not applied',
+        message: failure,
         limiter: name,
         error: String(error),
       });
