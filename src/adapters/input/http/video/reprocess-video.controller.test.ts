@@ -8,7 +8,7 @@ import {
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { ReprocessVideoController } from './reprocess-video.controller';
 
 test('ReprocessVideoController answers 202 with the queued video, without internal keys', async () => {

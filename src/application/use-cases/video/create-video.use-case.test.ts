@@ -3,7 +3,7 @@ import {
   FakeObjectStorage,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { CreateVideoUseCase } from './create-video.use-case';
 
 const setup = () => {

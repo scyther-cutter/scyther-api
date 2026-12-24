@@ -7,7 +7,7 @@ import {
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { ReprocessVideoUseCase } from './reprocess-video.use-case';
 
 const setup = (overrides: Partial<Video> = {}) => {
