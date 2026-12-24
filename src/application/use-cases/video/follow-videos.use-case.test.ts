@@ -7,7 +7,7 @@ import {
   FakeVideoUpdates,
   InMemoryProgressStore,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { FollowVideosUseCase } from './follow-videos.use-case';
 
 const userId = aUser().id;

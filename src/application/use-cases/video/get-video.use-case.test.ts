@@ -3,7 +3,7 @@ import {
   aVideo,
   InMemoryProgressStore,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { GetVideoUseCase } from './get-video.use-case';
 
 function setup() {
