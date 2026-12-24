@@ -3,6 +3,7 @@ import { EventStreams } from '@/adapters/input/http/sse/event-streams';
 import { VideoPresenter } from '@/adapters/input/http/video/presenters/video.presenter';
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
 import { argon2PasswordHasher } from '@/adapters/output/password/argon2-password-hasher';
+import { PostgresLockRunner } from '@/adapters/output/postgres/lock-runner';
 import { PostgresOutbox } from '@/adapters/output/postgres/outbox';
 import { PostgresUserRepository } from '@/adapters/output/postgres/user-repository';
 import { PostgresVideoRepository } from '@/adapters/output/postgres/video-repository';
@@ -29,9 +30,11 @@ export const passwordHasher = argon2PasswordHasher;
 
 export const userRepository = new PostgresUserRepository(sql);
 
-export const videoRepository = new PostgresVideoRepository(sql);
+export const videoRepository = new PostgresVideoRepository(sql, clock);
 
 export const outbox = new PostgresOutbox(sql);
+
+export const lockRunner = new PostgresLockRunner(sql);
 
 export const messagePublisher = new AmqpMessagePublisher({
   url: config.amqpUrl,

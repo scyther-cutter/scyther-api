@@ -7,6 +7,7 @@ import { startTracing } from '@/observability/tracing';
 import { createTestApp } from './support/app';
 import { contractErrors } from './support/contracts';
 import { aVideo } from './support/fakes';
+import { startReplica } from './support/replica';
 import { startStack } from './support/stack';
 import { videoClient } from './support/video-client';
 import { waitFor } from './support/wait-for';
@@ -56,29 +57,6 @@ async function addToOutbox(routingKey = 'cmd.video.process', db: SQL = sql) {
     )
   `;
   return video.id;
-}
-
-async function startReplica() {
-  const port = await freePort();
-  const process = Bun.spawn(['bun', 'src/main.ts'], {
-    env: { ...Bun.env, PORT: String(port) },
-    stdout: 'pipe',
-  });
-  const output = new Response(process.stdout).text();
-  await waitFor(() =>
-    fetch(`http://localhost:${port}/ready`).then(
-      ({ ok }) => ok,
-      () => false,
-    ),
-  );
-  return { process, output };
-}
-
-async function freePort() {
-  const server = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = server;
-  await server.stop();
-  return port;
 }
 
 async function pendingMessages() {

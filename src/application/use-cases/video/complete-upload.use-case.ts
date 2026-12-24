@@ -59,7 +59,6 @@ export class CompleteUploadUseCase {
   async execute(input: CompleteUploadInput): Promise<Video> {
     const { userId, videoId, parts } = input;
     const video = await this.findVideo(videoId, userId);
-    if (video.status === 'ABANDONED') throw uploadExpired();
     if (video.status !== 'PENDING_UPLOAD') return video;
 
     const source = await this.storeSource(video, parts);
@@ -72,6 +71,7 @@ export class CompleteUploadUseCase {
   private async findVideo(videoId: string, userId: string) {
     const video = await this.videoRepository.findOwned(videoId, userId);
     if (!video) throw videoNotFound();
+    if (video.status === 'ABANDONED') throw uploadExpired();
     return video;
   }
 

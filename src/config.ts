@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 const MiB = 1024 ** 2;
+const minuteMs = 60_000;
+const hourMs = 60 * minuteMs;
+const dayMs = 24 * hourMs;
 
 const optional = <T extends z.ZodType>(value: T) =>
   z.preprocess((raw) => (raw === '' ? undefined : raw), value.optional());
@@ -12,6 +15,10 @@ const schema = z
     AMQP_PREFETCH: z.coerce.number().int().min(1).max(65_535).default(10),
     AMQP_PUBLISH_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
     OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1000),
+    SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+    ABANDON_AFTER_HOURS: z.coerce.number().positive().default(24),
+    STUCK_QUEUED_MINUTES: z.coerce.number().positive().default(30),
+    RETENTION_DAYS: z.coerce.number().positive().default(7),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
@@ -46,6 +53,10 @@ export type Config = {
   amqpPrefetch: number;
   amqpPublishTimeoutMs: number;
   outboxPollIntervalMs: number;
+  sweepIntervalMs: number;
+  abandonAfterMs: number;
+  stuckAfterMs: number;
+  retentionMs: number;
   redisUrl: string;
   port: number;
   jwtSecret: string;
@@ -75,6 +86,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     amqpPrefetch: values.AMQP_PREFETCH,
     amqpPublishTimeoutMs: values.AMQP_PUBLISH_TIMEOUT_MS,
     outboxPollIntervalMs: values.OUTBOX_POLL_INTERVAL_MS,
+    sweepIntervalMs: values.SWEEP_INTERVAL_MS,
+    abandonAfterMs: values.ABANDON_AFTER_HOURS * hourMs,
+    stuckAfterMs: values.STUCK_QUEUED_MINUTES * minuteMs,
+    retentionMs: values.RETENTION_DAYS * dayMs,
     redisUrl: values.REDIS_URL,
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,

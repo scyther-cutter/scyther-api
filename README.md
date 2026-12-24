@@ -7,8 +7,8 @@ Por enquanto, o repositório tem a base do serviço (migrations, rotas de opera�
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
 confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
-worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura e o
-acompanhamento ao vivo por SSE.
+worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura, o
+acompanhamento ao vivo por SSE e as varreduras periódicas.
 
 Design, ADRs e contratos: [`scyther-docs`](https://github.com/scyther-cutter/scyther-docs)
 (§5.7 e §5.10 do design).
@@ -148,7 +148,8 @@ ainda esteja em `PENDING_UPLOAD`.
 
 | Situação | Resposta | Vídeo |
 |---|---|---|
-| O multipart não existe mais e não há source | 409 `UPLOAD_EXPIRED` | continua em `PENDING_UPLOAD` |
+| O multipart não existe mais e não há source | 409 `UPLOAD_EXPIRED` | continua em `PENDING_UPLOAD`, até a varredura |
+| O vídeo já foi abandonado pela varredura | 409 `UPLOAD_EXPIRED` | continua em `ABANDONED` |
 | Tamanho diferente do declarado | 422 `SIZE_MISMATCH` | vai para `FAILED`, e o source é apagado |
 | Partes que o S3 não reconhece | 422 `VALIDATION_ERROR` | continua em `PENDING_UPLOAD` |
 | Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` | — |
@@ -256,6 +257,32 @@ Métricas, que são contadores por réplica (use `sum`): `scyther_api_videos_com
 `scyther_api_events_discarded_total{reason}`, com `STALE_EVENT`, `INVALID_TRANSITION` ou
 `VIDEO_NOT_FOUND`.
 
+## Varreduras
+
+Quatro varreduras rodam dentro da própria app, cada uma no seu loop, a cada `SWEEP_INTERVAL_MS`. A primeira
+rodada só acontece depois de um intervalo, para uma app que acabou de voltar consumir antes os eventos que se
+acumularam.
+
+| Varredura | O que faz |
+|---|---|
+| `abandon-stale-uploads` | Vídeo em `PENDING_UPLOAD` há mais de `ABANDON_AFTER_HOURS`: aborta o multipart e passa para `ABANDONED` |
+| `expire-videos` | Vídeo `COMPLETED` ou `FAILED` com `expires_at` vencido: passa para `EXPIRED` |
+| `requeue-stuck-videos` | Vídeo em `QUEUED` há mais de `STUCK_QUEUED_MINUTES`: grava outro pedido na outbox, com `messageId` novo |
+| `prune-messages` | Apaga as linhas da outbox publicadas e as de `processed_events` com mais de `RETENTION_DAYS` |
+
+Cada rodada segura um advisory lock com o nome da varredura, preso à transação. A réplica que não consegue o
+lock pula a rodada, e o lock se solta sozinho se a conexão cair. Fora a limpeza, cada rodada trata até 100
+vídeos, dos mais antigos aos mais novos. O que falha fica para a rodada seguinte, sem impedir os outros.
+
+- O multipart é abortado antes da mudança de status, para que uma falha do S3 seja tentada de novo. Se a pessoa
+  confirmar o upload no mesmo instante, vale quem gravar primeiro.
+- O reenvio não muda o `queued_at`, porque os eventos do pedido original seriam descartados como antigos. Ele
+  atualiza o `updated_at`, e a contagem de 30 minutos recomeça daí. O mesmo vídeo volta à outbox no máximo uma
+  vez por prazo, mesmo com o broker fora do ar.
+- `ABANDONED` e `EXPIRED` são avisados no SSE como qualquer mudança de status.
+
+O log `Sweep finished` traz a varredura (`sweep`) e quantos itens ela tratou (`affected`).
+
 ## Testes
 
 ```sh
@@ -268,10 +295,10 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o relay da outbox, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o relay da outbox, as varreduras, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
-As instâncias únicas (configuração, conexão com o Postgres, repositórios, storage S3, hasher, serviço de token,
+As instâncias únicas (configuração, conexão com o Postgres, repositórios, lock das varreduras, storage S3, hasher, serviço de token,
 relógio, outbox, publicador AMQP, Redis, leitor de progresso, publicador de status, assinante do Redis e conexões SSE) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
@@ -313,6 +340,10 @@ Não edite uma migration que já está na `main`; crie outra.
 | `AMQP_PREFETCH` | `10` | Eventos do worker tratados ao mesmo tempo por réplica. |
 | `REDIS_URL` | obrigatória | |
 | `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
+| `SWEEP_INTERVAL_MS` | `60000` | Espera de cada varredura entre uma rodada e outra. |
+| `ABANDON_AFTER_HOURS` | `24` | Prazo para confirmar o upload. |
+| `STUCK_QUEUED_MINUTES` | `30` | Tempo em `QUEUED` até o pedido ser refeito. |
+| `RETENTION_DAYS` | `7` | Retenção das linhas publicadas da outbox e dos eventos processados. Não muda a expiração dos vídeos. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
 | `JWT_TTL_SECONDS` | `3600` | Validade do token. |

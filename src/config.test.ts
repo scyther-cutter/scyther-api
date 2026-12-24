@@ -20,6 +20,10 @@ describe('loadConfig', () => {
       amqpPrefetch: 10,
       amqpPublishTimeoutMs: 5000,
       outboxPollIntervalMs: 1000,
+      sweepIntervalMs: 60_000,
+      abandonAfterMs: 86_400_000,
+      stuckAfterMs: 1_800_000,
+      retentionMs: 604_800_000,
       redisUrl,
       port: 3000,
       jwtSecret,
@@ -35,6 +39,23 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ ...required, JWT_TTL_SECONDS: '600' }).jwtTtlSeconds,
     ).toBe(600);
+  });
+
+  test('reads the sweep thresholds from the environment', () => {
+    expect(
+      loadConfig({
+        ...required,
+        SWEEP_INTERVAL_MS: '500',
+        ABANDON_AFTER_HOURS: '1',
+        STUCK_QUEUED_MINUTES: '0.5',
+        RETENTION_DAYS: '2',
+      }),
+    ).toMatchObject({
+      sweepIntervalMs: 500,
+      abandonAfterMs: 3_600_000,
+      stuckAfterMs: 30_000,
+      retentionMs: 172_800_000,
+    });
   });
 
   test('refuses a JWT secret shorter than 32 characters', () => {
@@ -95,6 +116,7 @@ describe('loadConfig', () => {
     ['UPLOAD_PART_BYTES', { UPLOAD_PART_BYTES: '1024' }],
     ['AMQP_URL', { AMQP_URL: 'http://localhost:5672' }],
     ['OUTBOX_POLL_INTERVAL_MS', { OUTBOX_POLL_INTERVAL_MS: '0' }],
+    ['STUCK_QUEUED_MINUTES', { STUCK_QUEUED_MINUTES: '0' }],
     ['MAX_VIDEO_BYTES', { MAX_VIDEO_BYTES: '0' }],
     ['S3_FORCE_PATH_STYLE', { S3_FORCE_PATH_STYLE: 'maybe' }],
   ])('refuses an invalid %s', (name, override) => {
