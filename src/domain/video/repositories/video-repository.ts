@@ -21,6 +21,7 @@ export interface VideoRepository {
   create(video: Video): Promise<void>;
   findOwned(id: string, userId: string): Promise<Video | undefined>;
   listOwned(query: ListOwnedVideos): Promise<Video[]>;
+  listActive(userId: string): Promise<Video[]>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
   applyMessageOnce(
     messageId: string,

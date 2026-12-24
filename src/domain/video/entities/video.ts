@@ -1,11 +1,19 @@
-export type VideoStatus =
-  | 'PENDING_UPLOAD'
-  | 'QUEUED'
-  | 'PROCESSING'
-  | 'COMPLETED'
-  | 'FAILED'
-  | 'EXPIRED'
-  | 'ABANDONED';
+export const videoStatuses = [
+  'PENDING_UPLOAD',
+  'QUEUED',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'EXPIRED',
+  'ABANDONED',
+] as const;
+
+export type VideoStatus = (typeof videoStatuses)[number];
+
+export const activeStatuses: readonly VideoStatus[] = ['QUEUED', 'PROCESSING'];
+
+export const isActive = (status: VideoStatus) =>
+  activeStatuses.includes(status);
 
 export const SIZE_MISMATCH = 'SIZE_MISMATCH';
 

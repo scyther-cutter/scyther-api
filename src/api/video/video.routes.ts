@@ -5,6 +5,7 @@ import { downloadVideoRoute } from './download-video/download-video.route';
 import { getThumbnailRoute } from './get-thumbnail/get-thumbnail.route';
 import { getVideoRoute } from './get-video/get-video.route';
 import { listVideosRoute } from './list-videos/list-videos.route';
+import { streamVideoEventsRoute } from './stream-video-events/stream-video-events.route';
 
 export const videoRoutes = () => {
   const app = new Elysia();
@@ -12,6 +13,7 @@ export const videoRoutes = () => {
   app.use(createVideoRoute());
   app.use(completeUploadRoute());
   app.use(listVideosRoute());
+  app.use(streamVideoEventsRoute());
   app.use(getVideoRoute());
   app.use(downloadVideoRoute());
   app.use(getThumbnailRoute());

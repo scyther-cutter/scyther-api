@@ -7,6 +7,7 @@ import {
   Registry,
 } from 'prom-client';
 import { Elysia } from 'elysia';
+import { sseConnections } from './stream-metrics';
 import {
   completedVideos,
   discardedEvents,
@@ -20,8 +21,13 @@ export type MetricsSources = {
 export function metrics({ countPendingMessages }: MetricsSources) {
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
-  for (const counter of [completedVideos, failedVideos, discardedEvents]) {
-    registry.registerMetric(counter);
+  for (const metric of [
+    completedVideos,
+    failedVideos,
+    discardedEvents,
+    sseConnections,
+  ]) {
+    registry.registerMetric(metric);
   }
 
   const labelNames = ['method', 'route', 'status_code'] as const;

@@ -3,6 +3,7 @@ import type { Video } from '@/domain/video/entities/video';
 import { withDeadline } from '@/libs/async/with-deadline';
 import logger from '@lucas-pmelo/logger';
 import type { RedisClient } from 'bun';
+import { statusChannel } from './status-message';
 
 export type RedisStatusPublisherOptions = {
   redis: RedisClient;
@@ -35,7 +36,7 @@ export class RedisStatusPublisher implements StatusPublisher {
     if (!redis.connected) await redis.connect();
     signal.throwIfAborted();
     await redis.publish(
-      `user:${video.userId}:videos`,
+      statusChannel(video.userId),
       JSON.stringify(summarize(video)),
     );
   }

@@ -3,13 +3,7 @@ import type { Progress } from '@/domain/video/value-objects/progress';
 import { withDeadline } from '@/libs/async/with-deadline';
 import logger from '@lucas-pmelo/logger';
 import type { RedisClient } from 'bun';
-import { z } from 'zod';
-
-const progressMessage = z.object({
-  version: z.literal(1),
-  percent: z.number().int().min(0).max(100),
-  updatedAt: z.iso.datetime({ offset: true }),
-});
+import { parseProgress, progressChannel } from './progress-message';
 
 export type RedisProgressStoreOptions = {
   redis: RedisClient;
@@ -24,12 +18,9 @@ export class RedisProgressStore implements ProgressStore {
       const stored = await withDeadline(
         this.options.timeoutMs,
         'Redis did not answer in time',
-        () => this.read(`video:${videoId}:progress`),
+        () => this.read(progressChannel(videoId)),
       );
-      if (stored === null) return undefined;
-
-      const { percent, updatedAt } = progressMessage.parse(JSON.parse(stored));
-      return { percent, updatedAt: new Date(updatedAt) };
+      return stored === null ? undefined : parseProgress(stored);
     } catch (error) {
       logger.warn({
         message: 'Video progress not available',
