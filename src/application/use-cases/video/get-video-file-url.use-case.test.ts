@@ -5,7 +5,7 @@ import {
   FakeObjectStorage,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { GetVideoFileUrlUseCase } from './get-video-file-url.use-case';
 
 const completed: Partial<Video> = {

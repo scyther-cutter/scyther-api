@@ -3,7 +3,7 @@ import {
   FakePasswordHasher,
   fixedClock,
   InMemoryUserRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { RegisterUseCase } from './register.use-case';
 
 const setup = () => {

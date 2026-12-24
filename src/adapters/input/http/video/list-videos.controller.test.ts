@@ -1,9 +1,6 @@
 import { expect, test } from 'bun:test';
 import { ListVideosUseCase } from '@/application/use-cases/video/list-videos.use-case';
-import {
-  aVideo,
-  InMemoryVideoRepository,
-} from '../../../../../test/support/fakes';
+import { aVideo, InMemoryVideoRepository } from '@test/support/fakes';
 import { ListVideosController } from './list-videos.controller';
 
 test('ListVideosController answers 200 with the videos of the status', async () => {

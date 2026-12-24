@@ -5,7 +5,7 @@ import {
   FakePasswordHasher,
   fixedClock,
   InMemoryUserRepository,
-} from '../../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { RegisterAuthController } from './register.controller';
 
 const controller = () =>

@@ -4,7 +4,7 @@ import {
   FakePasswordHasher,
   FakeTokenService,
   InMemoryUserRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { LoginUseCase } from './login.use-case';
 
 const setup = () => {

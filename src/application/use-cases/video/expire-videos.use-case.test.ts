@@ -4,7 +4,7 @@ import {
   FakeStatusPublisher,
   fixedClock,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { ExpireVideosUseCase } from './expire-videos.use-case';
 
 const now = '2026-12-12T12:00:00Z';

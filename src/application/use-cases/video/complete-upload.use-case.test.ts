@@ -8,7 +8,7 @@ import {
   fixedClock,
   InMemoryUserRepository,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { CompleteUploadUseCase } from './complete-upload.use-case';
 
 const setup = (overrides: Partial<Video> = {}, sizeBytes = 1000) => {

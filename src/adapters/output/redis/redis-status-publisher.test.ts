@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import logger from '@lucas-pmelo/logger';
 import type { RedisClient } from 'bun';
-import { aVideo } from '../../../../test/support/fakes';
+import { aVideo } from '@test/support/fakes';
 import { RedisStatusPublisher } from './redis-status-publisher';
 
 test('never sends a status late, after giving up on the connection', async () => {

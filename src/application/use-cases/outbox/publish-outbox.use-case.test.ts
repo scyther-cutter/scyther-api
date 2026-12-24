@@ -4,7 +4,7 @@ import {
   aVideo,
   FakeMessagePublisher,
   InMemoryOutbox,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { PublishOutboxUseCase } from './publish-outbox.use-case';
 
 const aMessage = () => ({

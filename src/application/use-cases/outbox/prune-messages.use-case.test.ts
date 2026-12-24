@@ -3,7 +3,7 @@ import {
   fixedClock,
   InMemoryOutbox,
   InMemoryVideoRepository,
-} from '../../../../test/support/fakes';
+} from '@test/support/fakes';
 import { PruneMessagesUseCase } from './prune-messages.use-case';
 
 describe('PruneMessagesUseCase', () => {

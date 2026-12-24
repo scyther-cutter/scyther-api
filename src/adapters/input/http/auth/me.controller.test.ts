@@ -1,10 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import logger from '@lucas-pmelo/logger';
 import { GetCurrentUserUseCase } from '@/application/use-cases/auth/get-current-user.use-case';
-import {
-  aUser,
-  InMemoryUserRepository,
-} from '../../../../../test/support/fakes';
+import { aUser, InMemoryUserRepository } from '@test/support/fakes';
 import { MeAuthController } from './me.controller';
 
 describe('MeAuthController', () => {
