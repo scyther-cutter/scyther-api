@@ -121,7 +121,11 @@ const requestsFor = async (videoId: string) =>
     ORDER BY created_at
   `) as {
     message_id: string;
-    payload: { messageId: string; occurredAt: string };
+    payload: {
+      messageId: string;
+      occurredAt: string;
+      payload: { execution: number };
+    };
     headers: Record<string, string>;
     published_at: Date | null;
   }[];
@@ -187,6 +191,17 @@ describe('videos stuck in the queue', () => {
     } finally {
       await tracing.shutdown();
     }
+  });
+
+  test('keeps the execution of a reprocessed video in the new request', async () => {
+    const { id } = await requestedVideo();
+    await sql`UPDATE videos SET reprocess_count = 2 WHERE id = ${id}`;
+
+    advance(31 * minuteMs);
+    await app.jobs.requeueStuckVideos.runOnce();
+
+    const [, second] = await requestsFor(id);
+    expect(second!.payload.payload.execution).toBe(2);
   });
 
   test('requests it once per 30 min, however often the sweep runs', async () => {

@@ -9,6 +9,7 @@ export type ProcessVideoCommand = {
   attempt: 1;
   payload: {
     videoId: string;
+    execution: number;
     userId: string;
     userEmail: string;
     sourceKey: string;
@@ -31,6 +32,7 @@ export const processVideoCommand = (
   attempt: 1,
   payload: {
     videoId: video.id,
+    execution: video.reprocessCount,
     userId: video.userId,
     userEmail,
     sourceKey: video.sourceKey,

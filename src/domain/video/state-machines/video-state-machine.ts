@@ -2,6 +2,7 @@ import { SIZE_MISMATCH, type VideoStatus } from '@/domain/video/entities/video';
 
 export type VideoState = {
   status: VideoStatus;
+  reprocessCount: number;
   queuedAt?: Date;
   expiresAt?: Date;
   errorCode?: string;
@@ -10,6 +11,7 @@ export type VideoState = {
 export type ProcessingEvent = {
   type: 'PROCESSING_STARTED' | 'PROCESSING_COMPLETED' | 'PROCESSING_FAILED';
   occurredAt: Date;
+  execution?: number;
 };
 
 export type VideoTrigger =
@@ -95,11 +97,11 @@ function isProcessingEvent(trigger: VideoTrigger): trigger is ProcessingEvent {
 }
 
 function isFromPreviousExecution(video: VideoState, trigger: VideoTrigger) {
-  return (
-    isProcessingEvent(trigger) &&
-    video.queuedAt !== undefined &&
-    trigger.occurredAt < video.queuedAt
-  );
+  if (!isProcessingEvent(trigger)) return false;
+  if (trigger.execution !== undefined) {
+    return trigger.execution !== video.reprocessCount;
+  }
+  return video.queuedAt !== undefined && trigger.occurredAt < video.queuedAt;
 }
 
 function hasExpired(video: VideoState, at: Date) {

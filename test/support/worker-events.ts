@@ -11,14 +11,18 @@ export type WorkerEventMessage = {
   occurredAt: string;
   correlationId: string;
   attempt: number;
-  payload: Record<string, unknown> & { videoId: string; userId: string };
+  payload: Record<string, unknown> & {
+    videoId: string;
+    execution?: number;
+    userId: string;
+  };
 };
 
 export const exampleOf = (name: WorkerEventName): Promise<WorkerEventMessage> =>
   Bun.file(join(examples, `evt.video.${name}.json`)).json();
 
 export async function eventFor(
-  video: { id: string; userId: string },
+  video: { id: string; userId: string; execution?: number },
   name: WorkerEventName,
   occurredAt = new Date(),
 ): Promise<WorkerEventMessage> {
@@ -28,6 +32,11 @@ export async function eventFor(
     messageId: crypto.randomUUID(),
     occurredAt: occurredAt.toISOString(),
     correlationId: video.id,
-    payload: { ...example.payload, videoId: video.id, userId: video.userId },
+    payload: {
+      ...example.payload,
+      videoId: video.id,
+      execution: video.execution ?? 0,
+      userId: video.userId,
+    },
   };
 }

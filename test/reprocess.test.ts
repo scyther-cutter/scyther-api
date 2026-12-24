@@ -125,6 +125,7 @@ describe('POST /videos/:id/reprocess', () => {
       occurredAt: stored.queued_at.toISOString(),
       payload: {
         videoId: video.id,
+        execution: 1,
         sourceKey: before.source_key,
         fps: 2.5,
         frameFormat: 'PNG',
@@ -162,11 +163,15 @@ describe('POST /videos/:id/reprocess', () => {
     });
   });
 
-  test('discards an event of the previous execution that arrives later', async () => {
+  test('discards the result of a repeated request of the previous execution', async () => {
     const video = await finishedVideo('completed');
-    const late = await eventFor(video, 'completed');
-    await Bun.sleep(2);
     expect((await reprocess(video)).status).toBe(202);
+    const { queued_at: queuedAt } = await storedVideo(video.id);
+    const late = await eventFor(
+      video,
+      'completed',
+      new Date(queuedAt.getTime() + 60_000),
+    );
     const warn = spyOn(logger, 'warn');
 
     try {
@@ -187,7 +192,7 @@ describe('POST /videos/:id/reprocess', () => {
       status: 'QUEUED',
       zip_key: null,
     });
-    await publish(await eventFor(video, 'completed'));
+    await publish(await eventFor({ ...video, execution: 1 }, 'completed'));
     await withStatus(video.id, 'COMPLETED');
   });
 
