@@ -1,4 +1,5 @@
 import type { Clock } from '@/application/ports/clock';
+import type { Counter } from '@/application/ports/counter';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
 import {
   AppError,
@@ -42,6 +43,7 @@ export class ReprocessVideoUseCase {
     private readonly videoRepository: VideoRepository,
     private readonly userRepository: UserRepository,
     private readonly statusPublisher: StatusPublisher,
+    private readonly queuedVideos: Counter,
     private readonly clock: Clock,
   ) {}
 
@@ -61,6 +63,7 @@ export class ReprocessVideoUseCase {
     if (!applied) throw refusalOf(await this.findVideo(input));
 
     await this.statusPublisher.publish(queued);
+    this.queuedVideos.inc();
     return queued;
   }
 

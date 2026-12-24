@@ -7,6 +7,7 @@ import { startTracing } from '@/observability/tracing';
 import { createTestApp } from './support/app';
 import { contractErrors } from './support/contracts';
 import { aVideo } from './support/fakes';
+import { metricsReader } from './support/metrics';
 import { startReplica } from './support/replica';
 import { startStack } from './support/stack';
 import { videoClient } from './support/video-client';
@@ -59,12 +60,7 @@ async function addToOutbox(routingKey = 'cmd.video.process', db: SQL = sql) {
   return video.id;
 }
 
-async function exposedValue(metric: string) {
-  const exposed = await (await request('/metrics')).text();
-  const [, value] = exposed.match(new RegExp(`^${metric} (\\S+)$`, 'm')) ?? [];
-  if (value === undefined) throw new Error(`${metric} is not exposed`);
-  return Number(value);
-}
+const exposedValue = metricsReader(request);
 
 const pendingMessages = () =>
   exposedValue('scyther_api_outbox_pending_messages');

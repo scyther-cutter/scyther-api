@@ -4,6 +4,7 @@ import { ReprocessVideoUseCase } from '@/application/use-cases/video/reprocess-v
 import {
   aUser,
   aVideo,
+  FakeCounter,
   FakeStatusPublisher,
   fixedClock,
   InMemoryUserRepository,
@@ -23,6 +24,7 @@ test('ReprocessVideoController answers 202 with the queued video, without intern
       videos,
       users,
       new FakeStatusPublisher(),
+      new FakeCounter(),
       fixedClock(),
     ),
   );

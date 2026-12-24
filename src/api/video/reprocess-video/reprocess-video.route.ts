@@ -8,6 +8,7 @@ import {
   userRepository,
   videoRepository,
 } from '@/container';
+import { queuedVideos } from '@/observability/video-metrics';
 import Elysia from 'elysia';
 import { reprocessVideoSchema } from './reprocess-video.schema';
 
@@ -16,6 +17,7 @@ const controller = new ReprocessVideoController(
     videoRepository,
     userRepository,
     statusPublisher,
+    queuedVideos,
     clock,
   ),
 );

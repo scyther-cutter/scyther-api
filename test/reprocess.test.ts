@@ -3,6 +3,7 @@ import logger from '@lucas-pmelo/logger';
 import amqp from 'amqplib';
 import { createTestApp } from './support/app';
 import { contractErrors } from './support/contracts';
+import { metricsReader } from './support/metrics';
 import { startStack } from './support/stack';
 import { videoClient } from './support/video-client';
 import { waitFor } from './support/wait-for';
@@ -12,6 +13,9 @@ const { app, request } = await createTestApp();
 const stack = await startStack();
 const { sql } = await import('@/container');
 const { post, signedIn, uploadedVideo, complete } = videoClient(request);
+
+const exposedValue = metricsReader(request);
+const queuedVideosTotal = () => exposedValue('scyther_api_videos_queued_total');
 
 const connection = await amqp.connect(stack.amqpUrl);
 const channel = await connection.createConfirmChannel();
@@ -189,6 +193,7 @@ describe('POST /videos/:id/reprocess', () => {
 
   test('creates a single request when asked twice at the same time', async () => {
     const video = await videoIn('COMPLETED');
+    const before = await queuedVideosTotal();
 
     const responses = await Promise.all([reprocess(video), reprocess(video)]);
 
@@ -197,6 +202,7 @@ describe('POST /videos/:id/reprocess', () => {
     ]);
     expect(await requestsFor(video.id)).toHaveLength(2);
     expect((await storedVideo(video.id)).reprocess_count).toBe(1);
+    expect(await queuedVideosTotal()).toBe(before + 1);
   });
 
   test.each([
@@ -209,6 +215,7 @@ describe('POST /videos/:id/reprocess', () => {
     'answers 409 NOT_REPROCESSABLE for a video in %s (error %p)',
     async (status, errorCode) => {
       const video = await videoIn(status, { errorCode });
+      const before = await queuedVideosTotal();
 
       const response = await reprocess(video);
 
@@ -218,6 +225,7 @@ describe('POST /videos/:id/reprocess', () => {
       });
       expect((await storedVideo(video.id)).status).toBe(status);
       expect(await requestsFor(video.id)).toHaveLength(1);
+      expect(await queuedVideosTotal()).toBe(before);
     },
   );
 
@@ -225,6 +233,7 @@ describe('POST /videos/:id/reprocess', () => {
     'answers 410 EXPIRED for a video in %s past its expiration',
     async (status) => {
       const video = await videoIn(status, { expiresInMs: -1 });
+      const before = await queuedVideosTotal();
 
       const response = await reprocess(video);
 
@@ -233,6 +242,7 @@ describe('POST /videos/:id/reprocess', () => {
         error: { code: 'EXPIRED', message: expect.any(String) },
       });
       expect(await requestsFor(video.id)).toHaveLength(1);
+      expect(await queuedVideosTotal()).toBe(before);
     },
   );
 

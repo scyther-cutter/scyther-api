@@ -1,4 +1,5 @@
 import type { Clock } from '@/application/ports/clock';
+import type { Counter } from '@/application/ports/counter';
 import type {
   CompleteMultipartUploadInput,
   CompletionResult,
@@ -306,6 +307,14 @@ export class FakeStatusPublisher implements StatusPublisher {
 
   async publish(video: Video) {
     this.published.push(video);
+  }
+}
+
+export class FakeCounter implements Counter {
+  value = 0;
+
+  inc() {
+    this.value += 1;
   }
 }
 

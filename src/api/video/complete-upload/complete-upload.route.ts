@@ -9,6 +9,7 @@ import {
   userRepository,
   videoRepository,
 } from '@/container';
+import { queuedVideos } from '@/observability/video-metrics';
 import Elysia from 'elysia';
 import { completeUploadSchema } from './complete-upload.schema';
 
@@ -18,6 +19,7 @@ const controller = new CompleteUploadController(
     userRepository,
     objectStorage,
     statusPublisher,
+    queuedVideos,
     clock,
   ),
 );

@@ -7,6 +7,7 @@ import {
 import { startTracing } from '@/observability/tracing';
 import { createTestApp, publicEndpoint } from './support/app';
 import { contractErrors } from './support/contracts';
+import { metricsReader } from './support/metrics';
 import { createS3Client, startStack } from './support/stack';
 import {
   type CreatedVideo,
@@ -21,6 +22,9 @@ const { sql } = await import('@/container');
 afterEach(() => setSystemTime());
 
 const { post, signedIn, uploadedVideo, complete } = videoClient(request);
+
+const exposedValue = metricsReader(request);
+const queuedVideosTotal = () => exposedValue('scyther_api_videos_queued_total');
 
 describe('POST /videos', () => {
   test('creates a video waiting for upload, with 1 fps and JPEG by default', async () => {
@@ -296,6 +300,7 @@ describe('POST /videos/:id/complete', () => {
 
   test('repeats the answer without a second processing request', async () => {
     const video = await uploadedVideo();
+    const before = await queuedVideosTotal();
     await complete(video);
 
     const repeated = await complete(video);
@@ -303,10 +308,12 @@ describe('POST /videos/:id/complete', () => {
     expect(repeated.status).toBe(200);
     expect(await repeated.json()).toMatchObject({ status: 'QUEUED' });
     expect(await outboxOf(video.id)).toHaveLength(1);
+    expect(await queuedVideosTotal()).toBe(before + 1);
   });
 
   test('records one processing request when confirmations arrive together', async () => {
     const video = await uploadedVideo();
+    const before = await queuedVideosTotal();
 
     const responses = await Promise.all([
       complete(video),
@@ -318,6 +325,7 @@ describe('POST /videos/:id/complete', () => {
       200, 200, 200,
     ]);
     expect(await outboxOf(video.id)).toHaveLength(1);
+    expect(await queuedVideosTotal()).toBe(before + 1);
   });
 
   test('answers the current state of a video beyond QUEUED', async () => {
@@ -352,6 +360,7 @@ describe('POST /videos/:id/complete', () => {
 
   test('fails the video and deletes the source when the size differs', async () => {
     const video = await uploadedVideo({ declaredBytes: 1000, sentBytes: 999 });
+    const before = await queuedVideosTotal();
 
     await expectError(await complete(video), 422, 'SIZE_MISMATCH');
 
@@ -364,6 +373,7 @@ describe('POST /videos/:id/complete', () => {
     });
     expect(await sourceExists(video.source)).toBe(false);
     expect(await outboxOf(video.id)).toHaveLength(0);
+    expect(await queuedVideosTotal()).toBe(before);
   });
 
   test('answers UPLOAD_EXPIRED when the multipart no longer exists', async () => {
@@ -374,11 +384,13 @@ describe('POST /videos/:id/complete', () => {
         UploadId: (await storedVideo(video.id)).upload_id,
       }),
     );
+    const before = await queuedVideosTotal();
 
     await expectError(await complete(video), 409, 'UPLOAD_EXPIRED');
 
     expect((await storedVideo(video.id)).status).toBe('PENDING_UPLOAD');
     expect(await outboxOf(video.id)).toHaveLength(0);
+    expect(await queuedVideosTotal()).toBe(before);
   });
 
   test('refuses parts that were not uploaded and accepts the right ones later', async () => {
