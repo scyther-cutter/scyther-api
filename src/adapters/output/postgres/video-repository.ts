@@ -144,6 +144,11 @@ export class PostgresVideoRepository implements VideoRepository {
     const rows: VideoRow[] = await this.sql`
       SELECT * FROM videos
       WHERE status = 'QUEUED' AND updated_at < ${requestedBefore}
+        AND NOT EXISTS (
+          SELECT 1 FROM outbox
+          WHERE payload->>'correlationId' = videos.id::text
+            AND (published_at IS NULL OR published_at >= ${requestedBefore})
+        )
       ORDER BY updated_at
       LIMIT ${limit}
     `;

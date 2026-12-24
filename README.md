@@ -267,7 +267,7 @@ acumularam.
 |---|---|
 | `abandon-stale-uploads` | Vídeo em `PENDING_UPLOAD` há mais de `ABANDON_AFTER_HOURS`: aborta o multipart e passa para `ABANDONED` |
 | `expire-videos` | Vídeo `COMPLETED` ou `FAILED` com `expires_at` vencido: passa para `EXPIRED` |
-| `requeue-stuck-videos` | Vídeo em `QUEUED` há mais de `STUCK_QUEUED_MINUTES`: grava outro pedido na outbox, com `messageId` novo |
+| `requeue-stuck-videos` | Vídeo em `QUEUED` cujo último pedido foi publicado há mais de `STUCK_QUEUED_MINUTES`: grava outro pedido na outbox, com `messageId` novo |
 | `prune-messages` | Apaga as linhas da outbox publicadas e as de `processed_events` com mais de `RETENTION_DAYS` |
 
 Cada rodada segura um advisory lock com o nome da varredura, preso à transação. A réplica que não consegue o
@@ -277,8 +277,9 @@ vídeos, dos mais antigos aos mais novos. O que falha fica para a rodada seguint
 - O multipart é abortado antes da mudança de status, para que uma falha do S3 seja tentada de novo. Se a pessoa
   confirmar o upload no mesmo instante, vale quem gravar primeiro.
 - O reenvio não muda o `queued_at`, porque os eventos do pedido original seriam descartados como antigos. Ele
-  atualiza o `updated_at`, e a contagem de `STUCK_QUEUED_MINUTES` recomeça daí. O mesmo vídeo volta à outbox no máximo uma
-  vez por prazo, mesmo com o broker fora do ar.
+  atualiza o `updated_at`, e a contagem de `STUCK_QUEUED_MINUTES` recomeça daí.
+- Um pedido que ainda está na outbox não é refeito, e o prazo conta da publicação dele. Assim, a volta do
+  RabbitMQ depois de uma queda longa não republica tudo em dobro.
 - `ABANDONED` e `EXPIRED` são avisados no SSE como qualquer mudança de status.
 
 O log `Sweep finished` traz a varredura (`sweep`) e quantos itens ela tratou (`affected`).
@@ -342,7 +343,7 @@ Não edite uma migration que já está na `main`; crie outra.
 | `OUTBOX_POLL_INTERVAL_MS` | `1000` | Espera do relay entre uma consulta e outra com a outbox vazia ou depois de uma falha. |
 | `SWEEP_INTERVAL_MS` | `60000` | Espera de cada varredura entre uma rodada e outra. |
 | `ABANDON_AFTER_HOURS` | `24` | Prazo para confirmar o upload. |
-| `STUCK_QUEUED_MINUTES` | `30` | Tempo em `QUEUED` até o pedido ser refeito. |
+| `STUCK_QUEUED_MINUTES` | `30` | Tempo em `QUEUED`, desde a publicação do último pedido, até ele ser refeito. |
 | `RETENTION_DAYS` | `7` | Retenção das linhas publicadas da outbox e dos eventos processados. Não muda a expiração dos vídeos. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
