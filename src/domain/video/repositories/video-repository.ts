@@ -17,7 +17,7 @@ export type VideoTransition = {
 
 export type ChangeVideo = (video: Video | undefined) => Video | undefined;
 
-export type DeleteFiles = (video: Video) => Promise<void>;
+export type BeforeDelete = (video: Video) => Promise<void>;
 
 export interface VideoRepository {
   create(video: Video): Promise<void>;
@@ -36,7 +36,7 @@ export interface VideoRepository {
   deleteOwned(
     id: string,
     userId: string,
-    deleteFiles: DeleteFiles,
+    beforeDelete: BeforeDelete,
   ): Promise<boolean>;
   applyMessageOnce(
     messageId: string,

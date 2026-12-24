@@ -27,7 +27,7 @@ import type { Progress } from '@/domain/video/value-objects/progress';
 import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import type {
   ChangeVideo,
-  DeleteFiles,
+  BeforeDelete,
   ListOwnedVideos,
   VideoRepository,
   VideoTransition,
@@ -165,10 +165,10 @@ export class InMemoryVideoRepository implements VideoRepository {
     return true;
   }
 
-  async deleteOwned(id: string, userId: string, deleteFiles: DeleteFiles) {
+  async deleteOwned(id: string, userId: string, beforeDelete: BeforeDelete) {
     const video = await this.findOwned(id, userId);
     if (!video) return false;
-    await deleteFiles(video);
+    await beforeDelete(video);
     this.videos.splice(this.videos.indexOf(video), 1);
     return true;
   }
@@ -202,6 +202,7 @@ export class FakeObjectStorage implements ObjectStorage {
   readonly completions: CompleteMultipartUploadInput[] = [];
   readonly aborted: { key: string; uploadId: string }[] = [];
   readonly abortFailures = new Map<string, Error>();
+  readonly deleteFailures = new Map<string, Error>();
   completion: CompletionResult = 'completed';
 
   async abortMultipartUpload(key: string, uploadId: string) {
@@ -220,6 +221,8 @@ export class FakeObjectStorage implements ObjectStorage {
   }
 
   async deleteObject(key: string) {
+    const failure = this.deleteFailures.get(key);
+    if (failure) throw failure;
     this.objects.delete(key);
   }
 
