@@ -1,15 +1,15 @@
 import type { ProgressStore } from '@/application/ports/progress-store';
 import type {
   CancelSubscription,
-  VideoSummary,
   VideoUpdates,
 } from '@/application/ports/video-updates';
-import { isActive } from '@/domain/video/entities/video';
+import { isActive, type Video } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
 import type { Progress } from '@/domain/video/value-objects/progress';
 
 export interface VideosFollower {
-  statusChanged(video: VideoSummary): void;
+  ready(): void;
+  statusChanged(video: Video): void;
   progressed(videoId: string, progress: Progress): void;
   failed(error: unknown): void;
 }
@@ -28,7 +28,7 @@ export class FollowVideosUseCase {
     let stopped = false;
     let lastStep = Promise.resolve();
 
-    const inOrder = (step: () => void | Promise<void>) => {
+    const inOrder = (step: () => Promise<void>) => {
       lastStep = lastStep
         .then(() => (stopped ? undefined : step()))
         .catch((error) => {
@@ -47,6 +47,7 @@ export class FollowVideosUseCase {
     };
 
     const watchActiveVideos = async () => {
+      follower.ready();
       const active = await this.videoRepository.listActive(userId);
       const activeIds = new Set(active.map(({ id }) => id));
       for (const videoId of watched.keys()) {
@@ -55,15 +56,17 @@ export class FollowVideosUseCase {
       activeIds.forEach(watch);
     };
 
-    const changeStatus = (video: VideoSummary) => {
-      follower.statusChanged(video);
-      if (isActive(video.status)) watch(video.id);
-      else unwatch(video.id);
+    const sendCurrentStatus = async (videoId: string) => {
+      const video = await this.videoRepository.findOwned(videoId, userId);
+      if (stopped) return;
+      if (video && isActive(video.status)) watch(videoId);
+      else unwatch(videoId);
+      if (video) follower.statusChanged(video);
     };
 
-    const cancelStatuses = this.videoUpdates.onStatus(userId, {
+    const cancelStatuses = this.videoUpdates.onStatusChange(userId, {
       subscribed: () => inOrder(watchActiveVideos),
-      received: (video) => inOrder(() => changeStatus(video)),
+      received: (videoId) => inOrder(() => sendCurrentStatus(videoId)),
     });
 
     return () => {

@@ -1,14 +1,11 @@
-export const videoStatuses = [
-  'PENDING_UPLOAD',
-  'QUEUED',
-  'PROCESSING',
-  'COMPLETED',
-  'FAILED',
-  'EXPIRED',
-  'ABANDONED',
-] as const;
-
-export type VideoStatus = (typeof videoStatuses)[number];
+export type VideoStatus =
+  | 'PENDING_UPLOAD'
+  | 'QUEUED'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'ABANDONED';
 
 export const activeStatuses: readonly VideoStatus[] = ['QUEUED', 'PROCESSING'];
 

@@ -1,20 +1,19 @@
 import type {
   CancelSubscription,
   UpdatesListener,
-  VideoSummary,
   VideoUpdates,
 } from '@/application/ports/video-updates';
 import type { Progress } from '@/domain/video/value-objects/progress';
 import logger from '@lucas-pmelo/logger';
 import { parseProgress, progressChannel } from './progress-message';
 import type { RedisSubscriber } from './redis-subscriber';
-import { parseStatus, statusChannel } from './status-message';
+import { parseChangedVideoId, statusChannel } from './status-message';
 
 export class RedisVideoUpdates implements VideoUpdates {
   constructor(private readonly subscriber: RedisSubscriber) {}
 
-  onStatus(userId: string, listener: UpdatesListener<VideoSummary>) {
-    return this.listen(statusChannel(userId), parseStatus, listener);
+  onStatusChange(userId: string, listener: UpdatesListener<string>) {
+    return this.listen(statusChannel(userId), parseChangedVideoId, listener);
   }
 
   onProgress(videoId: string, listener: UpdatesListener<Progress>) {

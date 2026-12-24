@@ -92,6 +92,16 @@ async function freePort() {
   return port;
 }
 
+async function anotherInstance() {
+  const port = await freePort();
+  const instance = Bun.spawn([process.execPath, 'src/main.ts'], {
+    env: { ...process.env, PORT: String(port) },
+    stdout: 'ignore',
+    stderr: 'inherit',
+  });
+  return { instance, url: `http://127.0.0.1:${port}` };
+}
+
 async function openConnections() {
   const exposed = await (await request('/metrics')).text();
   return Number(/^scyther_api_sse_connections (\d+)$/m.exec(exposed)?.[1]);
@@ -128,8 +138,12 @@ test('starts with the last progress of the active videos of the user', async () 
       },
     });
   }
-  expect(stream.events).toHaveLength(2);
-  expect(new Set(stream.events.map(({ id }) => id)).size).toBe(2);
+  expect(stream.events.map(({ event }) => event)).toEqual([
+    'ready',
+    'progress',
+    'progress',
+  ]);
+  expect(new Set(stream.events.map(({ id }) => id)).size).toBe(3);
 });
 
 test('receives the progress of its own videos only', async () => {
@@ -149,7 +163,10 @@ test('receives the progress of its own videos only', async () => {
   await worker.publish(progressChannel(own.id), await progressOf(own.id, 20));
 
   await stream.next({ event: 'progress', data: { percent: 20 } });
-  expect(stream.events).toHaveLength(1);
+  expect(stream.events.map(({ event }) => event)).toEqual([
+    'ready',
+    'progress',
+  ]);
 });
 
 test('follows the progress while the video is active', async () => {
@@ -189,11 +206,7 @@ test('receives the status consumed by another instance', async () => {
   const video = await videoOf(user.id, 'QUEUED');
   const stream = await follow(user.token);
   await subscribed(progressChannel(video.id));
-  const other = Bun.spawn([process.execPath, 'src/main.ts'], {
-    env: { ...process.env, PORT: String(await freePort()) },
-    stdout: 'ignore',
-    stderr: 'inherit',
-  });
+  const { instance: other } = await anotherInstance();
 
   try {
     await publishEvent(await eventFor(video, 'processing-started'));
@@ -251,9 +264,26 @@ test('catches up after Redis comes back', async () => {
   await stream.next({ event: 'progress', data: { percent: 60 } });
 }, 20_000);
 
-test('keeps an idle connection open over the network and ends it on stop', async () => {
+test('sends the current status when an older one is announced late', async () => {
   const user = await signedIn();
-  const before = await openConnections();
+  const video = await videoOf(user.id, 'COMPLETED');
+  const stream = await follow(user.token);
+  await stream.next({ event: 'ready' });
+
+  await worker.publish(
+    `user:${user.id}:videos`,
+    JSON.stringify({ id: video.id, status: 'QUEUED' }),
+  );
+
+  await stream.next({
+    event: 'status',
+    data: { id: video.id, status: 'COMPLETED' },
+  });
+  expect(await subscribersOf(progressChannel(video.id))).toBe(0);
+});
+
+test('keeps an idle connection open over the network', async () => {
+  const user = await signedIn();
   const server = app.listen(0);
 
   try {
@@ -265,15 +295,34 @@ test('keeps an idle connection open over the network and ends it on stop', async
 
     await waitFor(async () => stream.comments.includes('heartbeat'), 17_000);
     expect(stream.ended()).toBe(false);
-
-    const drained = server.stop();
-    await app.stop();
-    await Promise.all([drained, stream.finished]);
-    expect(await openConnections()).toBe(before);
   } finally {
     await server.stop(true);
   }
 }, 25_000);
+
+test('ends the open connections when the instance shuts down', async () => {
+  const user = await signedIn();
+  const { instance, url } = await anotherInstance();
+
+  try {
+    const response = await waitFor(
+      () =>
+        fetch(`${url}/videos/events`, bearer(user.token)).catch(
+          () => false as const,
+        ),
+      10_000,
+    );
+    const stream = readEvents(response);
+    await stream.next({ event: 'ready' });
+
+    instance.kill('SIGTERM');
+
+    await stream.finished;
+    expect(await instance.exited).toBe(0);
+  } finally {
+    instance.kill('SIGKILL');
+  }
+}, 20_000);
 
 test('releases a connection dropped by the client', async () => {
   const user = await signedIn();

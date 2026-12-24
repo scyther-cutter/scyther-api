@@ -49,6 +49,7 @@ export const redisSubscriber = new RedisSubscriber({
   connect: () => new RedisClient(config.redisUrl, { autoReconnect: false }),
   timeoutMs: 3000,
   reconnectDelayMs: 1000,
+  pingIntervalMs: 15_000,
 });
 
 export const videoUpdates = new RedisVideoUpdates(redisSubscriber);

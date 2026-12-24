@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { VideoSummary } from '@/application/ports/video-updates';
+import type { Video } from '@/domain/video/entities/video';
 import type { Progress } from '@/domain/video/value-objects/progress';
 import {
   aUser,
@@ -21,15 +21,26 @@ function following() {
   const videos = new InMemoryVideoRepository();
   const updates = new FakeVideoUpdates();
   const store = new InMemoryProgressStore();
-  const statuses: VideoSummary[] = [];
+  const statuses: Video[] = [];
   const percents: number[] = [];
   const failures: unknown[] = [];
+  let ready = 0;
   const stop = new FollowVideosUseCase(videos, updates, store).execute(userId, {
+    ready: () => ready++,
     statusChanged: (video) => statuses.push(video),
     progressed: (_, { percent }) => percents.push(percent),
     failed: (error) => failures.push(error),
   });
-  return { videos, updates, store, statuses, percents, failures, stop };
+  return {
+    videos,
+    updates,
+    store,
+    statuses,
+    percents,
+    failures,
+    stop,
+    ready: () => ready,
+  };
 }
 
 test('stops watching a video that finished while the active ones were being read', async () => {
@@ -39,11 +50,13 @@ test('stops watching a video that finished while the active ones were being read
   videos.listActive = () => reading.promise;
 
   updates.statuses.get(userId)!.subscribed();
-  updates.statuses.get(userId)!.received({ id: video.id, status: 'COMPLETED' });
+  const completed = { ...video, status: 'COMPLETED' as const };
+  videos.videos.push(completed);
+  updates.statuses.get(userId)!.received(video.id);
   reading.resolve([video]);
   await settled();
 
-  expect(statuses).toEqual([{ id: video.id, status: 'COMPLETED' }]);
+  expect(statuses).toEqual([completed]);
   expect(updates.progress.size).toBe(0);
 });
 
@@ -89,7 +102,8 @@ test('drops the stored progress of a video that finished meanwhile', async () =>
   store.findLatest = () => stored.promise;
 
   updates.progress.get(video.id)!.subscribed();
-  updates.statuses.get(userId)!.received({ id: video.id, status: 'FAILED' });
+  videos.videos[0] = { ...video, status: 'FAILED' };
+  updates.statuses.get(userId)!.received(video.id);
   await settled();
   stored.resolve(progressAt(68));
   await settled();
@@ -98,7 +112,7 @@ test('drops the stored progress of a video that finished meanwhile', async () =>
 });
 
 test('reviews the active videos when the subscription is restored', async () => {
-  const { videos, updates } = following();
+  const { videos, updates, ready } = following();
   const [finished, started] = [
     aVideo({ id: 'finished', status: 'PROCESSING' }),
     aVideo({ id: 'started', status: 'QUEUED' }),
@@ -113,6 +127,7 @@ test('reviews the active videos when the subscription is restored', async () => 
   await settled();
 
   expect([...updates.progress.keys()]).toEqual(['started']);
+  expect(ready()).toBe(2);
 });
 
 test('reports when the active videos cannot be read', async () => {
@@ -124,4 +139,19 @@ test('reports when the active videos cannot be read', async () => {
   await settled();
 
   expect(failures).toEqual([refused]);
+});
+
+test('stops watching a video that no longer exists', async () => {
+  const { videos, updates, statuses } = following();
+  const video = aVideo({ status: 'QUEUED' });
+  videos.videos.push(video);
+  updates.statuses.get(userId)!.subscribed();
+  await settled();
+
+  videos.videos.pop();
+  updates.statuses.get(userId)!.received(video.id);
+  await settled();
+
+  expect(updates.progress.size).toBe(0);
+  expect(statuses).toEqual([]);
 });

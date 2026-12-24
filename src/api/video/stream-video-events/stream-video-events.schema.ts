@@ -6,7 +6,7 @@ export const streamVideoEventsSchema = {
     tags: ['Videos'],
     summary: 'Stream video events',
     description:
-      'Acompanha ao vivo os vídeos de quem está autenticado, por Server-Sent Events. O evento status traz o vídeo, como em GET /videos; o evento progress traz videoId, percent e updatedAt. A conexão começa com o último progresso dos vídeos em QUEUED ou PROCESSING. O EventSource do navegador não envia o header Authorization, então use fetch.',
+      'Acompanha ao vivo os vídeos de quem está autenticado, por Server-Sent Events. O evento ready avisa que as mudanças passam a chegar: consulte GET /videos a cada ready. O evento status traz o vídeo, como em GET /videos; o evento progress traz videoId, percent e updatedAt. Depois do ready vem o último progresso dos vídeos em QUEUED ou PROCESSING. O EventSource do navegador não envia o header Authorization, então use fetch.',
     security: [{ bearerAuth: [] }],
   },
   response: {

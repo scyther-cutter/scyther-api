@@ -6,7 +6,6 @@ import { PublishOutboxUseCase } from '@/application/use-cases/outbox/publish-out
 import { ApplyWorkerEventUseCase } from '@/application/use-cases/video/apply-worker-event.use-case';
 import {
   config,
-  eventStreams,
   messagePublisher,
   outbox,
   statusPublisher,
@@ -61,7 +60,6 @@ export function createApp(): App {
       inbox.start();
     },
     async stop() {
-      eventStreams.closeAll();
       await Promise.all([relay.stop(), inbox.stop()]);
     },
   };

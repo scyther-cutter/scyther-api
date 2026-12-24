@@ -176,6 +176,7 @@ de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 
 | Evento | `data` |
 |---|---|
+| `ready` | `{}`, quando as mudanças passam a chegar. Consulte `GET /videos` a cada `ready` |
 | `status` | O vídeo, no mesmo formato de `GET /videos`, a cada mudança de status |
 | `progress` | `{ videoId, percent, updatedAt }` |
 
@@ -183,18 +184,23 @@ de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 curl -N "$API/videos/events" -H "$AUTH"
 ```
 
-A conexão começa com o último progresso de cada vídeo em `QUEUED` ou `PROCESSING` que já tenha algum. O
-`id` identifica o evento, mas não há replay por `Last-Event-ID`. Depois de reconectar, o cliente deve
-consultar `GET /videos` para ver as mudanças de status que perdeu. A cada 15 s vai um comentário `: heartbeat`.
+Depois do `ready` vem o último progresso de cada vídeo em `QUEUED` ou `PROCESSING` que já tenha algum. O
+`id` identifica o evento, mas não há replay por `Last-Event-ID`: o que mudou antes do `ready` só aparece em
+`GET /videos`. O `ready` se repete na mesma conexão quando o Redis volta de uma queda. A cada 15 s vai um
+comentário `: heartbeat`.
+
+O aviso do Redis só diz qual vídeo mudou. O `status` enviado é o do banco naquele momento, então um aviso
+atrasado de outra réplica não faz o status voltar, e o mesmo status pode chegar duas vezes.
 
 O `EventSource` do navegador não envia o header `Authorization`, então o front usa `fetch` (por exemplo,
 com `@microsoft/fetch-event-source`). A API encerra a conexão ao receber SIGTERM e quando não consegue ler
-os vídeos ativos no banco, e o cliente deve reconectar também nesses casos.
+os vídeos no banco, e o cliente deve reconectar também nesses casos.
 
 Qualquer réplica atende qualquer conexão. Cada réplica tem uma única conexão Redis de assinatura,
 compartilhada pelos SSE abertos nela: `user:{userId}:videos` fica assinado enquanto a pessoa está
 conectada, e `video:{id}:progress`, só enquanto o vídeo está ativo. O cliente Redis do Bun não refaz as
-assinaturas quando reconecta, então a app abre outra conexão, assina tudo de novo e repete o snapshot.
+assinaturas quando reconecta, então a app abre outra conexão, assina tudo de novo e repete o snapshot. Um
+`PING` a cada 15 s descobre a conexão que caiu sem avisar.
 Sem o Redis, o SSE continua aberto, só com heartbeats, e volta sozinho.
 
 A métrica `scyther_api_sse_connections` conta as conexões abertas por réplica (use `sum`).

@@ -1,5 +1,6 @@
 import {
   config,
+  eventStreams,
   messagePublisher,
   redis,
   redisSubscriber,
@@ -20,7 +21,9 @@ app.start();
 logger.info({ message: 'Server started', port: config.port });
 
 async function shutdown() {
-  await Promise.all([server.stop(), app.stop()]);
+  eventStreams.close();
+  await server.stop();
+  await app.stop();
   await messagePublisher.close();
   redisSubscriber.close();
   redis.close();

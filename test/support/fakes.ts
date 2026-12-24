@@ -17,7 +17,6 @@ import type { StatusPublisher } from '@/application/ports/status-publisher';
 import type { TokenService } from '@/application/ports/token-service';
 import type {
   UpdatesListener,
-  VideoSummary,
   VideoUpdates,
 } from '@/application/ports/video-updates';
 import { AppError } from '@/domain/errors';
@@ -206,10 +205,10 @@ export class FakeStatusPublisher implements StatusPublisher {
 }
 
 export class FakeVideoUpdates implements VideoUpdates {
-  readonly statuses = new Map<string, UpdatesListener<VideoSummary>>();
+  readonly statuses = new Map<string, UpdatesListener<string>>();
   readonly progress = new Map<string, UpdatesListener<Progress>>();
 
-  onStatus(userId: string, listener: UpdatesListener<VideoSummary>) {
+  onStatusChange(userId: string, listener: UpdatesListener<string>) {
     this.statuses.set(userId, listener);
     return () => {
       this.statuses.delete(userId);

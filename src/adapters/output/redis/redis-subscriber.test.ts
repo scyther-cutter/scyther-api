@@ -27,6 +27,10 @@ class FakeConnection {
     for (const channel of channels) this.channels.delete(channel);
   }
 
+  async send() {
+    await this.exclusively();
+  }
+
   close() {}
 
   private async exclusively() {
@@ -48,6 +52,7 @@ function subscriber(prepare: (connection: FakeConnection) => void = () => {}) {
     },
     timeoutMs: 20,
     reconnectDelayMs: 1,
+    pingIntervalMs: 5,
   });
   return { redis, connections };
 }
@@ -125,6 +130,19 @@ test('replaces a connection that does not answer', async () => {
 
   expect(connections).toHaveLength(2);
   expect(warn).toHaveBeenCalledTimes(1);
+});
+
+test('replaces an idle connection that went silent', async () => {
+  const { redis, connections } = subscriber();
+  const kept = listener();
+  redis.listen('a', kept);
+  await waitFor(async () => kept.subscriptions() === 1);
+
+  connections[0]!.answer = () => new Promise(() => {});
+  await waitFor(async () => kept.subscriptions() === 2);
+
+  expect(connections).toHaveLength(2);
+  redis.close();
 });
 
 test('stops trying to connect once closed', async () => {

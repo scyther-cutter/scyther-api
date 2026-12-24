@@ -11,12 +11,15 @@ export type RedisSubscriberOptions = {
   connect: () => RedisClient;
   timeoutMs: number;
   reconnectDelayMs: number;
+  pingIntervalMs: number;
 };
 
 export class RedisSubscriber {
   private readonly listeners = new Map<string, Set<ChannelListener>>();
-  private readonly subscribed = new Set<string>();
+  private readonly confirmed = new Set<string>();
   private client?: RedisClient;
+  private pingTimer?: Timer;
+  private pingDue = false;
   private synchronizing = false;
   private closed = false;
 
@@ -26,7 +29,7 @@ export class RedisSubscriber {
     const listeners = this.listeners.get(channel) ?? new Set();
     this.listeners.set(channel, listeners.add(listener));
 
-    if (this.subscribed.has(channel)) {
+    if (this.confirmed.has(channel)) {
       queueMicrotask(() => {
         if (listeners.has(listener)) listener.subscribed();
       });
@@ -72,17 +75,19 @@ export class RedisSubscriber {
   }
 
   private isOutdated(): boolean {
-    return this.missing().length > 0 || this.unused().length > 0;
+    return (
+      this.pingDue || this.missing().length > 0 || this.unused().length > 0
+    );
   }
 
   private missing(): string[] {
     return [...this.listeners.keys()].filter(
-      (channel) => !this.subscribed.has(channel),
+      (channel) => !this.confirmed.has(channel),
     );
   }
 
   private unused(): string[] {
-    return [...this.subscribed].filter(
+    return [...this.confirmed].filter(
       (channel) => !this.listeners.has(channel),
     );
   }
@@ -101,8 +106,13 @@ export class RedisSubscriber {
 
     const unused = this.unused();
     if (unused.length > 0) {
-      for (const channel of unused) this.subscribed.delete(channel);
+      for (const channel of unused) this.confirmed.delete(channel);
       await client.unsubscribe(unused);
+    }
+
+    if (this.pingDue) {
+      await client.send('PING', []);
+      this.pingDue = false;
     }
   }
 
@@ -113,6 +123,10 @@ export class RedisSubscriber {
       this.forgetConnection();
       void this.synchronize();
     };
+    this.pingTimer = setInterval(() => {
+      this.pingDue = true;
+      void this.synchronize();
+    }, this.options.pingIntervalMs);
     return client;
   }
 
@@ -124,11 +138,13 @@ export class RedisSubscriber {
 
   private forgetConnection(): void {
     this.client = undefined;
-    this.subscribed.clear();
+    clearInterval(this.pingTimer);
+    this.pingDue = false;
+    this.confirmed.clear();
   }
 
   private confirm(channel: string): void {
-    this.subscribed.add(channel);
+    this.confirmed.add(channel);
     for (const listener of this.listeners.get(channel) ?? []) {
       listener.subscribed();
     }
