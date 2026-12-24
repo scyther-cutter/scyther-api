@@ -16,9 +16,38 @@ import {
 
 export type MetricsSources = {
   countPendingMessages(): Promise<number>;
+  oldestPendingSeconds(): Promise<number>;
 };
 
-export function metrics({ countPendingMessages }: MetricsSources) {
+function outboxGauge(
+  registry: Registry,
+  name: string,
+  help: string,
+  read: () => Promise<number>,
+) {
+  new Gauge({
+    name,
+    help,
+    registers: [registry],
+    async collect() {
+      try {
+        this.set(await read());
+      } catch (error) {
+        logger.warn({
+          message: 'Outbox metric could not be read',
+          metric: name,
+          error: String(error),
+        });
+        this.set(Number.NaN);
+      }
+    },
+  });
+}
+
+export function metrics({
+  countPendingMessages,
+  oldestPendingSeconds,
+}: MetricsSources) {
   const registry = new Registry();
   collectDefaultMetrics({ register: registry });
   for (const metric of [
@@ -43,22 +72,18 @@ export function metrics({ countPendingMessages }: MetricsSources) {
     labelNames,
     registers: [registry],
   });
-  new Gauge({
-    name: 'scyther_api_outbox_pending_messages',
-    help: 'Outbox messages waiting to be published.',
-    registers: [registry],
-    async collect() {
-      try {
-        this.set(await countPendingMessages());
-      } catch (error) {
-        logger.warn({
-          message: 'Outbox could not be counted',
-          error: String(error),
-        });
-        this.set(Number.NaN);
-      }
-    },
-  });
+  outboxGauge(
+    registry,
+    'scyther_api_outbox_pending_messages',
+    'Outbox messages waiting to be published.',
+    countPendingMessages,
+  );
+  outboxGauge(
+    registry,
+    'scyther_api_outbox_oldest_pending_seconds',
+    'Age in seconds of the oldest outbox message waiting to be published.',
+    oldestPendingSeconds,
+  );
   const startTimes = new WeakMap<Request, number>();
 
   return new Elysia({ name: 'metrics' })

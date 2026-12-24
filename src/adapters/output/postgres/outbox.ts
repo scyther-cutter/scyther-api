@@ -54,4 +54,13 @@ export class PostgresOutbox implements Outbox {
     `;
     return row?.pending ?? 0;
   }
+
+  async oldestPendingSeconds(): Promise<number> {
+    const [row]: { age: number | null }[] = await this.sql`
+      SELECT extract(epoch FROM clock_timestamp() - min(created_at))::float8 AS age
+      FROM outbox
+      WHERE published_at IS NULL
+    `;
+    return row?.age ?? 0;
+  }
 }

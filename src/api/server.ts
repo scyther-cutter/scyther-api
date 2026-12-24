@@ -14,7 +14,12 @@ import { videoRoutes } from './video/video.routes';
 export function createServer() {
   return new Elysia()
     .use(accessLog(logger))
-    .use(metrics({ countPendingMessages: () => outbox.countPending() }))
+    .use(
+      metrics({
+        countPendingMessages: () => outbox.countPending(),
+        oldestPendingSeconds: () => outbox.oldestPendingSeconds(),
+      }),
+    )
     .use(routeSpanName())
     .use(errors())
     .use(

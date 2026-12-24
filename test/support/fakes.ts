@@ -285,6 +285,10 @@ export class InMemoryOutbox implements Outbox {
   async countPending() {
     return this.pending.length;
   }
+
+  async oldestPendingSeconds(): Promise<number> {
+    throw new Error('not supported by the in-memory outbox');
+  }
 }
 
 export class FakeMessagePublisher implements MessagePublisher {
