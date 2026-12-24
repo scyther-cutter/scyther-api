@@ -12,7 +12,7 @@ import { startStack } from './support/stack';
 import { videoClient } from './support/video-client';
 import { waitFor } from './support/wait-for';
 
-const { app, broker, request } = await createTestApp();
+const { app, broker, database, request } = await createTestApp();
 const stack = await startStack();
 const { sql } = await import('@/container');
 const { uploadedVideo, complete } = videoClient(request);
@@ -59,12 +59,17 @@ async function addToOutbox(routingKey = 'cmd.video.process', db: SQL = sql) {
   return video.id;
 }
 
-async function pendingMessages() {
+async function exposedValue(metric: string) {
   const exposed = await (await request('/metrics')).text();
-  const [, value] =
-    exposed.match(/^scyther_api_outbox_pending_messages (\S+)$/m) ?? [];
+  const [, value] = exposed.match(new RegExp(`^${metric} (\\S+)$`, 'm')) ?? [];
+  if (value === undefined) throw new Error(`${metric} is not exposed`);
   return Number(value);
 }
+
+const pendingMessages = () =>
+  exposedValue('scyther_api_outbox_pending_messages');
+const oldestPendingSeconds = () =>
+  exposedValue('scyther_api_outbox_oldest_pending_seconds');
 
 const drained = () => waitFor(async () => (await pendingMessages()) === 0);
 
@@ -139,13 +144,38 @@ describe('outbox relay', () => {
       expect(await pendingMessages()).toBe(1);
       expect(await receivedFor(videoId)).toHaveLength(0);
 
+      const age = await oldestPendingSeconds();
+      expect(age).toBeGreaterThanOrEqual(0.2);
+      await Bun.sleep(300);
+      expect(await oldestPendingSeconds()).toBeGreaterThan(age + 0.2);
+
       await broker.up();
       await firstFor(videoId);
       await drained();
       expect(await receivedFor(videoId)).toHaveLength(1);
+      expect(await oldestPendingSeconds()).toBe(0);
     } finally {
       await broker.up().catch(() => {});
     }
+  });
+
+  test('exposes the age of the oldest pending request, not of the newest', async () => {
+    const oldest = await addToOutbox();
+    await sql`
+      UPDATE outbox SET created_at = now() - interval '1 hour'
+      WHERE payload->>'correlationId' = ${oldest}
+    `;
+    const newest = await addToOutbox();
+
+    const age = await oldestPendingSeconds();
+    expect(age).toBeGreaterThanOrEqual(3600);
+    expect(age).toBeLessThan(3660);
+
+    app.start();
+    await firstFor(oldest);
+    await firstFor(newest);
+    await drained();
+    expect(await oldestPendingSeconds()).toBe(0);
   });
 
   test('reconnects when the broker stops answering', async () => {
@@ -194,5 +224,23 @@ describe('outbox relay', () => {
       await app.stop();
       await sql`DELETE FROM outbox WHERE routing_key = 'cmd.video.unknown'`;
     }
+  });
+
+  test('exposes NaN and the other metrics while Postgres is down', async () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {});
+    await database.down();
+
+    try {
+      expect(await pendingMessages()).toBeNaN();
+      expect(await oldestPendingSeconds()).toBeNaN();
+      expect(
+        await exposedValue('process_cpu_user_seconds_total'),
+      ).toBeGreaterThan(0);
+    } finally {
+      await database.up();
+      warn.mockRestore();
+    }
+
+    await waitFor(async () => (await oldestPendingSeconds()) === 0);
   });
 });

@@ -278,8 +278,13 @@ A entrega é *at-least-once*: se a API cair entre o confirm e o commit, o pedido
 `message_id`. No SIGTERM, a app termina o lote em andamento antes de sair. O `/ready` não depende do
 RabbitMQ, porque a API continua aceitando uploads sem ele.
 
-A métrica `scyther_api_outbox_pending_messages` mostra as linhas pendentes. O valor vem do banco, então
-é o mesmo em todas as réplicas: use `max`, não `sum`. Sem acesso ao banco, ela vira `NaN`.
+| Métrica | Valor |
+|---|---|
+| `scyther_api_outbox_pending_messages` | Quantas linhas estão pendentes |
+| `scyther_api_outbox_oldest_pending_seconds` | Idade, em segundos, da linha pendente mais antiga, contada do `created_at`. Com a outbox vazia, `0` |
+
+Os dois valores vêm do banco, então são os mesmos em todas as réplicas: use `max`, não `sum`. Sem acesso ao
+banco, eles viram `NaN`. A idade alimenta o alerta `ScytherOutboxPendente`, do `scyther-chart`.
 
 ## Eventos do worker
 
