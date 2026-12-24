@@ -277,7 +277,7 @@ vídeos, dos mais antigos aos mais novos. O que falha fica para a rodada seguint
 - O multipart é abortado antes da mudança de status, para que uma falha do S3 seja tentada de novo. Se a pessoa
   confirmar o upload no mesmo instante, vale quem gravar primeiro.
 - O reenvio não muda o `queued_at`, porque os eventos do pedido original seriam descartados como antigos. Ele
-  atualiza o `updated_at`, e a contagem de 30 minutos recomeça daí. O mesmo vídeo volta à outbox no máximo uma
+  atualiza o `updated_at`, e a contagem de `STUCK_QUEUED_MINUTES` recomeça daí. O mesmo vídeo volta à outbox no máximo uma
   vez por prazo, mesmo com o broker fora do ar.
 - `ABANDONED` e `EXPIRED` são avisados no SSE como qualquer mudança de status.
 
