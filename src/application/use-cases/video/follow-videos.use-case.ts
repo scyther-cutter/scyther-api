@@ -5,7 +5,10 @@ import type {
 } from '@/application/ports/video-updates';
 import { isActive, type Video } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
-import type { Progress } from '@/domain/video/value-objects/progress';
+import {
+  progressOfCurrentExecution,
+  type Progress,
+} from '@/domain/video/value-objects/progress';
 
 export interface VideosFollower {
   ready(): void;
@@ -36,9 +39,9 @@ export class FollowVideosUseCase {
         });
     };
 
-    const watch = (videoId: string) => {
-      if (stopped || watched.has(videoId)) return;
-      watched.set(videoId, this.watchProgress(videoId, follower));
+    const watch = (video: Video) => {
+      if (stopped || watched.has(video.id)) return;
+      watched.set(video.id, this.watchProgress(video, follower));
     };
 
     const unwatch = (videoId: string) => {
@@ -53,13 +56,13 @@ export class FollowVideosUseCase {
       for (const videoId of watched.keys()) {
         if (!activeIds.has(videoId)) unwatch(videoId);
       }
-      activeIds.forEach(watch);
+      active.forEach(watch);
     };
 
     const sendCurrentStatus = async (videoId: string) => {
       const video = await this.videoRepository.findOwned(videoId, userId);
       if (stopped) return;
-      if (video && isActive(video.status)) watch(videoId);
+      if (video && isActive(video.status)) watch(video);
       else unwatch(videoId);
       if (video) follower.statusChanged(video);
     };
@@ -77,16 +80,20 @@ export class FollowVideosUseCase {
   }
 
   private watchProgress(
-    videoId: string,
+    video: Video,
     follower: VideosFollower,
   ): CancelSubscription {
+    const { id: videoId } = video;
     let cancelled = false;
     let receivedLive = false;
 
     const cancel = this.videoUpdates.onProgress(videoId, {
       subscribed: async () => {
         receivedLive = false;
-        const latest = await this.progressStore.findLatest(videoId);
+        const latest = progressOfCurrentExecution(
+          video,
+          await this.progressStore.findLatest(videoId),
+        );
         if (latest && !receivedLive && !cancelled) {
           follower.progressed(videoId, latest);
         }

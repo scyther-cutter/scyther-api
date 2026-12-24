@@ -14,6 +14,7 @@ const statusByCode: Record<ErrorCode, number> = {
   SIZE_MISMATCH: HttpStatus.UNPROCESSABLE_ENTITY,
   NOT_READY: HttpStatus.CONFLICT,
   EXPIRED: HttpStatus.GONE,
+  NOT_REPROCESSABLE: HttpStatus.CONFLICT,
 };
 
 const errorBody = (code: string, message: string) => ({

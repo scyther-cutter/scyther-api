@@ -42,6 +42,7 @@ describe('CreateVideoUseCase', () => {
       status: 'PENDING_UPLOAD',
       sourceKey: `uploads/user-1/${video.id}/source`,
       uploadId: 'upload-1',
+      reprocessCount: 0,
       createdAt: new Date('2026-12-12T12:00:00Z'),
     });
     expect(videos.videos).toEqual([video]);

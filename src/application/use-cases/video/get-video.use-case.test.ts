@@ -25,6 +25,19 @@ describe('GetVideoUseCase', () => {
     ).toEqual({ video, progress });
   });
 
+  test('leaves out the progress of the execution before a reprocessing', async () => {
+    const { video, store, useCase } = setup();
+    video.queuedAt = new Date('2026-12-12T12:00:00Z');
+    store.progress.set(video.id, {
+      percent: 100,
+      updatedAt: new Date('2026-12-12T11:59:59Z'),
+    });
+
+    expect(
+      await useCase.execute({ userId: video.userId, videoId: video.id }),
+    ).toEqual({ video, progress: undefined });
+  });
+
   test('hides the video of another user', async () => {
     const { video, useCase } = setup();
 

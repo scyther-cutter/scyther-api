@@ -1,6 +1,6 @@
 import type { Clock } from '@/application/ports/clock';
 import type { ObjectStorage } from '@/application/ports/object-storage';
-import { AppError, videoNotFound } from '@/domain/errors';
+import { AppError, videoExpired, videoNotFound } from '@/domain/errors';
 import type { Video } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
 
@@ -25,9 +25,7 @@ export class GetVideoFileUrlUseCase {
     const { userId, videoId, file } = input;
     const video = await this.videoRepository.findOwned(videoId, userId);
     if (!video) throw videoNotFound();
-    if (this.hasExpired(video)) {
-      throw new AppError('EXPIRED', 'Este vídeo expirou. Envie-o de novo.');
-    }
+    if (this.hasExpired(video)) throw videoExpired();
 
     const key = file === 'zip' ? video.zipKey : video.thumbnailKey;
     if (video.status !== 'COMPLETED' || !key) {

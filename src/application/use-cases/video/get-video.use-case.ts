@@ -2,7 +2,10 @@ import type { ProgressStore } from '@/application/ports/progress-store';
 import { videoNotFound } from '@/domain/errors';
 import type { Video } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
-import type { Progress } from '@/domain/video/value-objects/progress';
+import {
+  progressOfCurrentExecution,
+  type Progress,
+} from '@/domain/video/value-objects/progress';
 
 export type GetVideoInput = { userId: string; videoId: string };
 
@@ -18,6 +21,7 @@ export class GetVideoUseCase {
     const video = await this.videoRepository.findOwned(videoId, userId);
     if (!video) throw videoNotFound();
 
-    return { video, progress: await this.progressStore.findLatest(videoId) };
+    const latest = await this.progressStore.findLatest(videoId);
+    return { video, progress: progressOfCurrentExecution(video, latest) };
   }
 }
