@@ -122,6 +122,17 @@ describe('CompleteUploadUseCase', () => {
     expect(videos.commands).toEqual([]);
   });
 
+  test('refuses with UPLOAD_EXPIRED when the video is abandoned meanwhile', async () => {
+    const { execute, storage, videos } = setup();
+    const findObject = storage.findObject.bind(storage);
+    storage.findObject = async (key) => {
+      videos.videos[0] = aVideo({ status: 'ABANDONED' });
+      return findObject(key);
+    };
+
+    await expect(execute()).rejects.toMatchObject({ code: 'UPLOAD_EXPIRED' });
+  });
+
   test('fails the video and deletes the source when the size differs', async () => {
     const { execute, storage, video, videos } = setup({}, 999);
 

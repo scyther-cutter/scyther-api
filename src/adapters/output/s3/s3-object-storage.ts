@@ -7,6 +7,7 @@ import type {
   UploadPart,
 } from '@/application/ports/object-storage';
 import {
+  AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   DeleteObjectCommand,
@@ -23,6 +24,8 @@ const invalidPartsErrors = new Set([
   'InvalidPartOrder',
   'EntityTooSmall',
 ]);
+
+const abortTimeoutMs = 10_000;
 
 export type S3ObjectStorageSettings = {
   client: S3Client;
@@ -105,6 +108,23 @@ export class S3ObjectStorage implements ObjectStorage {
         if (invalidPartsErrors.has(error.name)) return 'invalid-parts';
       }
       throw error;
+    }
+  }
+
+  async abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+    try {
+      await this.settings.client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: this.settings.bucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+        { abortSignal: AbortSignal.timeout(abortTimeoutMs) },
+      );
+    } catch (error) {
+      const alreadyGone =
+        error instanceof S3ServiceException && error.name === 'NoSuchUpload';
+      if (!alreadyGone) throw error;
     }
   }
 

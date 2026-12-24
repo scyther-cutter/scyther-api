@@ -29,6 +29,7 @@ export interface ObjectStorage {
   completeMultipartUpload(
     input: CompleteMultipartUploadInput,
   ): Promise<CompletionResult>;
+  abortMultipartUpload(key: string, uploadId: string): Promise<void>;
   findObject(key: string): Promise<StoredObject | undefined>;
   deleteObject(key: string): Promise<void>;
 }

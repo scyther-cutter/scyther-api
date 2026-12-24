@@ -10,6 +10,8 @@ import type {
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
+import type { Clock } from '@/application/ports/clock';
+import type { ProcessVideoCommand } from '@/domain/video/messages/process-video-command';
 import { currentTraceHeaders } from '@/observability/trace-headers';
 import type { SQL } from 'bun';
 
@@ -67,7 +69,10 @@ const toVideo = (row: VideoRow): Video => ({
 });
 
 export class PostgresVideoRepository implements VideoRepository {
-  constructor(private readonly sql: SQL) {}
+  constructor(
+    private readonly sql: SQL,
+    private readonly clock: Clock,
+  ) {}
 
   async create(video: Video): Promise<void> {
     await this.sql`
@@ -112,23 +117,75 @@ export class PostgresVideoRepository implements VideoRepository {
     return rows.map(toVideo);
   }
 
+  async listStaleUploads(createdBefore: Date, limit: number): Promise<Video[]> {
+    const rows: VideoRow[] = await this.sql`
+      SELECT * FROM videos
+      WHERE status = 'PENDING_UPLOAD' AND created_at < ${createdBefore}
+      ORDER BY created_at
+      LIMIT ${limit}
+    `;
+    return rows.map(toVideo);
+  }
+
+  async listExpired(at: Date, limit: number): Promise<Video[]> {
+    const rows: VideoRow[] = await this.sql`
+      SELECT * FROM videos
+      WHERE status IN ('COMPLETED', 'FAILED') AND expires_at <= ${at}
+      ORDER BY expires_at
+      LIMIT ${limit}
+    `;
+    return rows.map(toVideo);
+  }
+
+  async listStuckInQueue(
+    requestedBefore: Date,
+    limit: number,
+  ): Promise<Video[]> {
+    const rows: VideoRow[] = await this.sql`
+      SELECT * FROM videos
+      WHERE status = 'QUEUED' AND updated_at < ${requestedBefore}
+      ORDER BY updated_at
+      LIMIT ${limit}
+    `;
+    return rows.map(toVideo);
+  }
+
+  requestAgain(
+    videoId: string,
+    command: ProcessVideoCommand,
+  ): Promise<boolean> {
+    const headers = currentTraceHeaders();
+
+    return this.sql.begin(async (tx) => {
+      const updated: { id: string }[] = await tx`
+        UPDATE videos
+        SET updated_at = ${this.clock.now()}
+        WHERE id = ${videoId} AND status = 'QUEUED'
+        RETURNING id
+      `;
+      if (updated.length === 0) return false;
+
+      await addToOutbox(tx, command, headers);
+      return true;
+    });
+  }
+
   applyTransition({ from, video, command }: VideoTransition): Promise<boolean> {
     const headers = currentTraceHeaders();
 
     return this.sql.begin(async (tx) => {
-      if (!(await update(tx, from, video))) return false;
+      if (!(await update(tx, from, video, this.clock.now()))) return false;
 
-      if (command) {
-        await tx`
-          INSERT INTO outbox (id, message_id, routing_key, payload, headers)
-          VALUES (
-            ${Bun.randomUUIDv7()}, ${command.messageId}, ${command.type},
-            ${command}::jsonb, ${headers}::jsonb
-          )
-        `;
-      }
+      if (command) await addToOutbox(tx, command, headers);
       return true;
     });
+  }
+
+  async deleteProcessedEvents(before: Date): Promise<number> {
+    const { count } = await this.sql`
+      DELETE FROM processed_events WHERE processed_at < ${before}
+    `;
+    return count;
   }
 
   applyMessageOnce(
@@ -149,15 +206,32 @@ export class PostgresVideoRepository implements VideoRepository {
         SELECT * FROM videos WHERE id = ${videoId} FOR UPDATE
       `;
       const changed = change(row && toVideo(row));
-      if (row && changed) await update(tx, row.status, changed);
+      if (row && changed) {
+        await update(tx, row.status, changed, this.clock.now());
+      }
     });
   }
+}
+
+async function addToOutbox(
+  tx: SQL,
+  command: ProcessVideoCommand,
+  headers: Record<string, string>,
+): Promise<void> {
+  await tx`
+    INSERT INTO outbox (id, message_id, routing_key, payload, headers)
+    VALUES (
+      ${Bun.randomUUIDv7()}, ${command.messageId}, ${command.type},
+      ${command}::jsonb, ${headers}::jsonb
+    )
+  `;
 }
 
 async function update(
   tx: SQL,
   from: VideoStatus,
   video: Video,
+  updatedAt: Date,
 ): Promise<boolean> {
   const updated: { id: string }[] = await tx`
     UPDATE videos
@@ -173,7 +247,7 @@ async function update(
         thumbnail_key = ${video.thumbnailKey ?? null},
         error_code = ${video.errorCode ?? null},
         error_message = ${video.errorMessage ?? null},
-        updated_at = now()
+        updated_at = ${updatedAt}
     WHERE id = ${video.id} AND status = ${from}
     RETURNING id
   `;

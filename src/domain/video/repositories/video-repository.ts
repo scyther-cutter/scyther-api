@@ -22,10 +22,15 @@ export interface VideoRepository {
   findOwned(id: string, userId: string): Promise<Video | undefined>;
   listOwned(query: ListOwnedVideos): Promise<Video[]>;
   listActive(userId: string): Promise<Video[]>;
+  listStaleUploads(createdBefore: Date, limit: number): Promise<Video[]>;
+  listExpired(at: Date, limit: number): Promise<Video[]>;
+  listStuckInQueue(requestedBefore: Date, limit: number): Promise<Video[]>;
+  requestAgain(videoId: string, command: ProcessVideoCommand): Promise<boolean>;
   applyTransition(transition: VideoTransition): Promise<boolean>;
   applyMessageOnce(
     messageId: string,
     videoId: string,
     change: ChangeVideo,
   ): Promise<void>;
+  deleteProcessedEvents(before: Date): Promise<number>;
 }

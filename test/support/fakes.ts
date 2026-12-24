@@ -82,6 +82,8 @@ export class FakeTokenService implements TokenService {
 export class InMemoryVideoRepository implements VideoRepository {
   readonly videos: Video[] = [];
   readonly commands: ProcessVideoCommand[] = [];
+  readonly requestedAgainAt = new Map<string, Date>();
+  processedAt: Date[] = [];
   readonly processedEvents = new Set<string>();
 
   async create(video: Video): Promise<void> {
@@ -111,6 +113,40 @@ export class InMemoryVideoRepository implements VideoRepository {
     );
   }
 
+  async listStaleUploads(createdBefore: Date, limit: number) {
+    return this.videos
+      .filter((video) => video.status === 'PENDING_UPLOAD')
+      .filter((video) => video.createdAt < createdBefore)
+      .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, limit);
+  }
+
+  async listExpired(at: Date, limit: number) {
+    return this.videos
+      .filter(({ status }) => status === 'COMPLETED' || status === 'FAILED')
+      .filter(({ expiresAt }) => expiresAt && expiresAt <= at)
+      .slice(0, limit);
+  }
+
+  async listStuckInQueue(requestedBefore: Date, limit: number) {
+    const requestedAt = ({ id, queuedAt }: Video) =>
+      this.requestedAgainAt.get(id) ?? queuedAt;
+    return this.videos
+      .filter((video) => video.status === 'QUEUED')
+      .filter((video) => requestedAt(video)! < requestedBefore)
+      .slice(0, limit);
+  }
+
+  async requestAgain(videoId: string, command: ProcessVideoCommand) {
+    const queued = this.videos.some(
+      (video) => video.id === videoId && video.status === 'QUEUED',
+    );
+    if (!queued) return false;
+    this.requestedAgainAt.set(videoId, new Date(command.occurredAt));
+    this.commands.push(command);
+    return true;
+  }
+
   async applyTransition({ from, video, command }: VideoTransition) {
     const index = this.videos.findIndex(
       (stored) => stored.id === video.id && stored.status === from,
@@ -119,6 +155,15 @@ export class InMemoryVideoRepository implements VideoRepository {
     this.videos[index] = video;
     if (command) this.commands.push(command);
     return true;
+  }
+
+  async deleteProcessedEvents(before: Date) {
+    const kept = this.processedAt.filter(
+      (processedAt) => processedAt >= before,
+    );
+    const deleted = this.processedAt.length - kept.length;
+    this.processedAt = kept;
+    return deleted;
   }
 
   async applyMessageOnce(
@@ -139,7 +184,15 @@ export class FakeObjectStorage implements ObjectStorage {
 
   readonly objects = new Map<string, StoredObject>();
   readonly completions: CompleteMultipartUploadInput[] = [];
+  readonly aborted: { key: string; uploadId: string }[] = [];
+  readonly abortFailures = new Map<string, Error>();
   completion: CompletionResult = 'completed';
+
+  async abortMultipartUpload(key: string, uploadId: string) {
+    const failure = this.abortFailures.get(uploadId);
+    if (failure) throw failure;
+    this.aborted.push({ key, uploadId });
+  }
 
   async completeMultipartUpload(input: CompleteMultipartUploadInput) {
     this.completions.push(input);
@@ -173,12 +226,22 @@ export class FakeObjectStorage implements ObjectStorage {
 
 export class InMemoryOutbox implements Outbox {
   pending: OutgoingMessage[] = [];
+  publishedAt: Date[] = [];
 
   async publishPending(limit: number, publish: PublishBatch) {
     const published = await publish(this.pending.slice(0, limit));
     this.pending = this.pending.filter(
       (message) => !published.includes(message),
     );
+  }
+
+  async deletePublished(before: Date) {
+    const kept = this.publishedAt.filter(
+      (publishedAt) => publishedAt >= before,
+    );
+    const deleted = this.publishedAt.length - kept.length;
+    this.publishedAt = kept;
+    return deleted;
   }
 
   async countPending() {

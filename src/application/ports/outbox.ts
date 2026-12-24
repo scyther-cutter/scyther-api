@@ -6,5 +6,6 @@ export type PublishBatch = (
 
 export interface Outbox {
   publishPending(limit: number, publish: PublishBatch): Promise<void>;
+  deletePublished(before: Date): Promise<number>;
   countPending(): Promise<number>;
 }

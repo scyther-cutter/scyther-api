@@ -41,6 +41,13 @@ export class PostgresOutbox implements Outbox {
     });
   }
 
+  async deletePublished(before: Date): Promise<number> {
+    const { count } = await this.sql`
+      DELETE FROM outbox WHERE published_at < ${before}
+    `;
+    return count;
+  }
+
   async countPending(): Promise<number> {
     const [row]: { pending: number }[] = await this.sql`
       SELECT count(*)::int AS pending FROM outbox WHERE published_at IS NULL
