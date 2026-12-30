@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 
 export const deleteVideoSchema = {
@@ -7,7 +8,7 @@ export const deleteVideoSchema = {
     summary: 'Delete video',
     description:
       'Exclui o vídeo e apaga do S3 o original, o .zip e a miniatura. Em PENDING_UPLOAD, também aborta o upload. Recusado em QUEUED e PROCESSING.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   params: t.Object({ id: t.String({ format: 'uuid' }) }),
   response: {

@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 import {
   fpsSchema,
@@ -12,7 +13,7 @@ export const createVideoSchema = {
     summary: 'Create video',
     description:
       'Cria o vídeo em PENDING_UPLOAD e devolve as URLs pré-assinadas de todas as partes do upload, válidas por 15 minutos. Cada parte vai num PUT direto ao S3, com partSize bytes (a última pode ser menor). O nome do arquivo tem de 1 a 255 caracteres. Sem fps e frameFormat, valem 1 e JPEG.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   body: t.Object({
     filename: t.String({ examples: ['holiday.mp4'] }),

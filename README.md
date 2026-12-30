@@ -90,12 +90,13 @@ bun run dev
 | `GET /metrics` | Métricas no formato do Prometheus |
 | `GET /docs` | Documentação OpenAPI |
 | `POST /auth/register` | Cria a conta com `name`, `email` e `password`. Responde 201, ou 409 `EMAIL_TAKEN`. |
-| `POST /auth/login` | Devolve `{ token, expiresAt }`, ou 401 `INVALID_CREDENTIALS`. Com tentativas demais, 429 `TOO_MANY_ATTEMPTS` com `Retry-After`. |
-| `GET /me` | Dados de quem está autenticado. Exige `Authorization: Bearer <token>`. |
+| `POST /auth/login` | Devolve `{ token, expiresAt }` e grava o cookie de sessão, ou 401 `INVALID_CREDENTIALS`. Com tentativas demais, 429 `TOO_MANY_ATTEMPTS` com `Retry-After`. |
+| `POST /auth/logout` | Apaga o cookie de sessão. Responde 204, com ou sem sessão válida. |
+| `GET /me` | Dados de quem está autenticado. Exige token. |
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
 | `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
 | `GET /videos` | Lista os vídeos de quem está autenticado, do mais recente ao mais antigo. Aceita `limit`, `cursor` e `status`. Exige token. |
-| `GET /videos/events` | Progresso e mudanças de status ao vivo, por SSE. Exige token no header. |
+| `GET /videos/events` | Progresso e mudanças de status ao vivo, por SSE. Exige token. |
 | `GET /videos/:id` | Vídeo com o último progresso. Exige token. Responde 404 `VIDEO_NOT_FOUND`. |
 | `GET /videos/:id/download` | Redireciona (302) para o `.zip`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `NOT_READY`, 410 `EXPIRED`. |
 | `GET /videos/:id/thumbnail` | Redireciona (302) para a miniatura, com os mesmos erros do download. |
@@ -112,13 +113,25 @@ há refresh. E-mail inexistente e senha errada recebem a mesma resposta, e, quan
 existe, a API verifica a senha contra um hash fictício, para o tempo de resposta não revelar se a
 conta existe.
 
-O token vai sempre no header `Authorization: Bearer`, nunca na URL. Sem token, com token
-adulterado ou expirado, as rotas protegidas respondem 401 `UNAUTHORIZED`. Dados inválidos no corpo
-respondem 422 `VALIDATION_ERROR`.
+O token vai no header `Authorization: Bearer` ou no cookie de sessão, nunca na URL. Sem token, com token
+adulterado ou expirado, as rotas protegidas respondem 401 `UNAUTHORIZED`. Se o header veio, só ele vale:
+um Bearer inválido responde 401 mesmo com um cookie válido. Dados inválidos no corpo respondem 422
+`VALIDATION_ERROR`.
+
+### Cookie de sessão
+
+O login também grava o token em `scyther_session`, com `HttpOnly`, `SameSite=Strict`, `Path=/` e `Max-Age`
+igual a `JWT_TTL_SECONDS`. O JavaScript da página não consegue ler o cookie, e o navegador o envia sozinho no
+download, na miniatura e no `EventSource`. O front e a API precisam estar na mesma origem.
+
+O atributo `Secure` vem ligado. Num endereço HTTP, o navegador descarta o cookie, então use
+`COOKIE_SECURE=false`, como no compose.
+
+`POST /auth/logout` apaga o cookie, mas não revoga o token, que vale até expirar.
 
 Erros saem sempre como `{ "error": { "code", "message" } }`, com `code` estável em inglês e
 `message` em português. O log de acesso registra método, caminho, status e duração, nunca a query
-string nem o header `Authorization`.
+string, o header `Authorization` nem os cookies.
 
 ### Limite de tentativas do login
 
@@ -255,8 +268,8 @@ comentário `: heartbeat`.
 O aviso do Redis só diz qual vídeo mudou. O `status` enviado é o do banco naquele momento, então um aviso
 atrasado de outra réplica não faz o status voltar, e o mesmo status pode chegar duas vezes.
 
-O `EventSource` do navegador não envia o header `Authorization`, então o front usa `fetch` (por exemplo,
-com `@microsoft/fetch-event-source`). A API encerra a conexão ao receber SIGTERM e quando não consegue ler
+O `EventSource` do navegador não envia o header `Authorization`, mas envia o [cookie de
+sessão](#cookie-de-sessão). A API encerra a conexão ao receber SIGTERM e quando não consegue ler
 os vídeos no banco, e o cliente deve reconectar também nesses casos.
 
 Qualquer réplica atende qualquer conexão. Cada réplica tem uma única conexão Redis de assinatura,
@@ -363,10 +376,10 @@ bun run typecheck
 O `bun test` falha se a cobertura ficar abaixo de 80%.
 
 Há dois tipos de teste. Os unitários ficam ao lado do código (`*.test.ts` em `src/`) e testam
-value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o limitador de tentativas, a leitura do IP do cliente, o relay da outbox, as varreduras, a leitura e o retry dos eventos do worker, o serviço de token, o guard e o readiness com os fakes de
+value objects, a máquina de estados do vídeo, casos de uso, controllers, o cursor da listagem, a leitura do progresso, as assinaturas do Redis, o limitador de tentativas, a leitura do IP do cliente, o relay da outbox, as varreduras, a leitura e o retry dos eventos do worker, o serviço de token, o cookie de sessão, o guard e o readiness com os fakes de
 `test/support/fakes.ts`. Os de integração ficam em `test/` e entram pela aplicação composta.
 
-As instâncias únicas (configuração, conexão com o Postgres, repositórios, lock das varreduras, storage S3, hasher, serviço de token,
+As instâncias únicas (configuração, conexão com o Postgres, repositórios, lock das varreduras, storage S3, hasher, serviço de token, cookie de sessão,
 relógio, outbox, publicador AMQP, Redis, leitor de progresso, publicador de status, limitadores do login, assinante do Redis e conexões SSE) ficam em `src/container.ts` e são lidas do ambiente na primeira importação. As rotas montam
 os controllers e casos de uso a partir delas. As classes não importam o container, para os testes
 unitários poderem injetar fakes.
@@ -414,7 +427,8 @@ Não edite uma migration que já está na `main`; crie outra.
 | `RETENTION_DAYS` | `7` | Retenção das linhas publicadas da outbox e dos eventos processados. Não muda a expiração dos vídeos. |
 | `PORT` | `3000` | |
 | `JWT_SECRET` | obrigatória | Chave HS256 dos tokens, com pelo menos 32 caracteres. O compose usa uma chave fixa de desenvolvimento. |
-| `JWT_TTL_SECONDS` | `3600` | Validade do token. |
+| `JWT_TTL_SECONDS` | `3600` | Validade do token e do cookie de sessão. |
+| `COOKIE_SECURE` | `true` | Atributo `Secure` do cookie de sessão. Use `false` quando o endereço for HTTP. |
 | `LOGIN_LIMIT_PER_IP` | `10` | Tentativas de login por IP em cada janela. |
 | `LOGIN_LIMIT_PER_EMAIL` | `5` | Tentativas de login por e-mail em cada janela. |
 | `LOGIN_WINDOW_SECONDS` | `900` | Duração da janela dos dois limites. |

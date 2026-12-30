@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 import { videoResponseSchema } from '../video-response.schema';
 
@@ -8,7 +9,7 @@ export const getVideoSchema = {
     summary: 'Get video',
     description:
       'Devolve o vídeo com o último progresso informado pelo worker. O campo progress não vem quando não há progresso guardado ou o Redis não responde.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   params: t.Object({ id: t.String({ format: 'uuid' }) }),
   response: {

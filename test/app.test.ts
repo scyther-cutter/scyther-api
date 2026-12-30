@@ -115,6 +115,8 @@ test('GET /docs/json documents the auth and video routes', async () => {
     },
   });
 
+  const eitherCredential = [{ bearerAuth: [] }, { cookieAuth: [] }];
+
   expect(document.paths['/auth/register']?.post).toMatchObject({
     tags: ['Auth'],
     ...jsonBodyWith('name', 'email', 'password'),
@@ -125,26 +127,31 @@ test('GET /docs/json documents the auth and video routes', async () => {
     ...jsonBodyWith('email', 'password'),
     responses: { '200': {}, '401': {}, '422': {}, '429': {} },
   });
+  expect(document.paths['/auth/logout']?.post).toMatchObject({
+    tags: ['Auth'],
+    responses: { '204': {} },
+  });
   expect(document.paths['/me']?.get).toMatchObject({
     tags: ['Auth'],
-    security: [{ bearerAuth: [] }],
+    security: eitherCredential,
     responses: { '200': {}, '401': {} },
   });
   expect(document.paths['/videos']?.post).toMatchObject({
     tags: ['Videos'],
-    security: [{ bearerAuth: [] }],
+    security: eitherCredential,
     ...jsonBodyWith('filename', 'sizeBytes', 'contentType'),
     responses: { '201': {}, '401': {}, '413': {}, '422': {} },
   });
   expect(document.paths['/videos/{id}/complete']?.post).toMatchObject({
     tags: ['Videos'],
-    security: [{ bearerAuth: [] }],
+    security: eitherCredential,
     ...jsonBodyWith('parts'),
     responses: { '200': {}, '401': {}, '404': {}, '409': {}, '422': {} },
   });
   expect(document.components).toMatchObject({
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      cookieAuth: { type: 'apiKey', in: 'cookie', name: 'scyther_session' },
     },
   });
 });

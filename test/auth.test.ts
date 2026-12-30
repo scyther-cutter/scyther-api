@@ -22,6 +22,23 @@ const login = (email: string, password: string) =>
 const claimsOf = (token: string) =>
   JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString());
 
+function sessionCookieOf(response: Response) {
+  const [cookie, ...others] = response.headers.getSetCookie();
+  expect(others).toEqual([]);
+  const [pair, ...attributes] = cookie!.split('; ');
+  const [name, value] = pair!.split('=');
+  expect(name).toBe('scyther_session');
+  return { value, attributes: attributes.sort() };
+}
+
+const attributesLasting = (seconds: number) => [
+  'HttpOnly',
+  `Max-Age=${seconds}`,
+  'Path=/',
+  'SameSite=Strict',
+  'Secure',
+];
+
 async function registeredUser() {
   const email = uniqueEmail();
   const password = 'correct horse';
@@ -123,6 +140,18 @@ describe('POST /auth/login', () => {
     });
   });
 
+  test('keeps the token in a session cookie that scripts cannot read', async () => {
+    const user = await registeredUser();
+
+    const response = await login(user.email, user.password);
+
+    const { token } = (await response.json()) as { token: string };
+    expect(sessionCookieOf(response)).toEqual({
+      value: token,
+      attributes: attributesLasting(3600),
+    });
+  });
+
   test('answers the same for an unknown e-mail and a wrong password', async () => {
     const user = await registeredUser();
 
@@ -130,6 +159,7 @@ describe('POST /auth/login', () => {
     const wrongPassword = await login(user.email, 'wrong password');
 
     for (const response of [unknownEmail, wrongPassword]) {
+      expect(response.headers.getSetCookie()).toEqual([]);
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({
         error: {
@@ -138,6 +168,38 @@ describe('POST /auth/login', () => {
         },
       });
     }
+  });
+});
+
+describe('POST /auth/logout', () => {
+  const erased = {
+    value: '',
+    attributes: attributesLasting(0),
+  };
+
+  test('erases the session cookie', async () => {
+    const user = await registeredUser();
+    const { value } = sessionCookieOf(await login(user.email, user.password));
+
+    const response = await request('/auth/logout', {
+      method: 'POST',
+      headers: { cookie: `scyther_session=${value}` },
+    });
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expect(sessionCookieOf(response)).toEqual(erased);
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ['no session', {}],
+    ['an invalid session', { cookie: 'scyther_session=forged' }],
+    ['an invalid Bearer token', { authorization: 'Bearer forged' }],
+  ])('answers the same with %s', async (_, headers) => {
+    const response = await request('/auth/logout', { method: 'POST', headers });
+
+    expect(response.status).toBe(204);
+    expect(sessionCookieOf(response)).toEqual(erased);
   });
 });
 
@@ -173,6 +235,30 @@ describe('GET /me', () => {
       email: user.email,
       createdAt: expect.any(String),
     });
+  });
+
+  test('accepts the session cookie instead of the header', async () => {
+    const user = await signedIn();
+
+    const response = await request('/me', {
+      headers: { cookie: `scyther_session=${user.token}` },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: user.id });
+  });
+
+  test('refuses an invalid Bearer token even with a valid cookie', async () => {
+    const { token } = await signedIn();
+
+    await expectUnauthorized(
+      await request('/me', {
+        headers: {
+          authorization: 'Bearer forged',
+          cookie: `scyther_session=${token}`,
+        },
+      }),
+    );
   });
 
   test('refuses a request without a token', async () => {

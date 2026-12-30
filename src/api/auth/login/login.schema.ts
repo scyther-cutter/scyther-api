@@ -6,7 +6,7 @@ export const loginSchema = {
     tags: ['Auth'],
     summary: 'Login',
     description:
-      'Autentica um usuário e retorna um token JWT válido por 1 hora.',
+      'Autentica um usuário e retorna um token JWT válido por 1 hora. O token também vai no cookie scyther_session, que os scripts da página não leem.',
   },
   body: t.Object({
     email: t.String({ examples: ['ada@example.com'] }),
