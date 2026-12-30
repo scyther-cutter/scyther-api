@@ -116,6 +116,19 @@ test('refuses a connection without a token', async () => {
   });
 });
 
+test('opens with the session cookie alone, as EventSource does', async () => {
+  const user = await signedIn();
+
+  const response = await request('/videos/events', {
+    headers: { cookie: `scyther_session=${user.token}` },
+  });
+
+  expect(response.status).toBe(200);
+  const stream = readEvents(response);
+  opened.push(stream);
+  await stream.next({ event: 'ready' });
+});
+
 test('starts with the last progress of the active videos of the user', async () => {
   const [user, stranger] = [await signedIn(), await signedIn()];
   const queued = await videoOf(user.id, 'QUEUED');

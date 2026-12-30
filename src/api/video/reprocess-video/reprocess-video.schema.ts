@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 import {
   fpsSchema,
@@ -12,7 +13,7 @@ export const reprocessVideoSchema = {
     summary: 'Reprocess video',
     description:
       'Coloca de novo na fila um vídeo em FAILED ou COMPLETED que ainda não expirou. O resultado anterior é descartado, e expiresAt não muda. Sem fps e frameFormat, valem os atuais do vídeo; o corpo pode ser omitido.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   params: t.Object({ id: t.String({ format: 'uuid' }) }),
   body: t.Optional(

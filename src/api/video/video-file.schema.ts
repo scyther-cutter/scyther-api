@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 
 export const videoFileSchema = (summary: string, description: string) => ({
@@ -6,7 +7,7 @@ export const videoFileSchema = (summary: string, description: string) => ({
     tags: ['Videos'],
     summary,
     description,
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   params: t.Object({ id: t.String({ format: 'uuid' }) }),
   response: {

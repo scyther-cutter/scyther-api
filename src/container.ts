@@ -1,4 +1,5 @@
 import { AmqpMessagePublisher } from '@/adapters/output/amqp/amqp-message-publisher';
+import { SessionCookie } from '@/adapters/input/http/auth/session-cookie';
 import { EventStreams } from '@/adapters/input/http/sse/event-streams';
 import { VideoPresenter } from '@/adapters/input/http/video/presenters/video.presenter';
 import { JoseTokenService } from '@/adapters/output/jwt/jose-token-service';
@@ -98,4 +99,9 @@ export const tokenService = new JoseTokenService({
   secret: config.jwtSecret,
   ttlSeconds: config.jwtTtlSeconds,
   clock,
+});
+
+export const sessionCookie = new SessionCookie({
+  secure: config.cookieSecure,
+  maxAgeSeconds: config.jwtTtlSeconds,
 });

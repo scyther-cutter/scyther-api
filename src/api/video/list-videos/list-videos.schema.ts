@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 import {
   videoResponseSchema,
@@ -11,7 +12,7 @@ export const listVideosSchema = {
     summary: 'List videos',
     description:
       'Lista os vídeos de quem está autenticado, do mais recente ao mais antigo, 20 por página se limit não vier. Para a página seguinte, repita a chamada com o nextCursor em cursor e o mesmo status. Na última página, nextCursor é null.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   query: t.Object({
     limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),

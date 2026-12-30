@@ -11,6 +11,7 @@ x-api: &api
     AMQP_URL: amqp://scyther:scyther@rabbitmq:5672
     REDIS_URL: redis://redis:6379
     JWT_SECRET: ${JWT_SECRET:-local-development-secret-not-for-production}
+    COOKIE_SECURE: 'false'
     S3_BUCKET: ${S3_BUCKET:-scyther-videos}
     S3_REGION: ${S3_REGION:-us-east-1}
     S3_ENDPOINT: http://s3:9000

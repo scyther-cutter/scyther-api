@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { userResponseSchema } from '../user-response.schema';
 
 export const meSchema = {
@@ -6,7 +7,7 @@ export const meSchema = {
     tags: ['Auth'],
     summary: 'Me',
     description: 'Retorna os dados de quem está autenticado.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   response: {
     200: userResponseSchema('Dados do usuário'),

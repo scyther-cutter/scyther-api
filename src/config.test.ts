@@ -28,6 +28,7 @@ describe('loadConfig', () => {
       port: 3000,
       jwtSecret,
       jwtTtlSeconds: 3600,
+      cookieSecure: true,
       loginLimitPerIp: 10,
       loginLimitPerEmail: 5,
       loginWindowSeconds: 900,
@@ -42,6 +43,12 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ ...required, JWT_TTL_SECONDS: '600' }).jwtTtlSeconds,
     ).toBe(600);
+  });
+
+  test('lets the session cookie travel over plain HTTP when asked', () => {
+    expect(
+      loadConfig({ ...required, COOKIE_SECURE: 'false' }).cookieSecure,
+    ).toBe(false);
   });
 
   test('reads the sweep thresholds from the environment', () => {
@@ -139,6 +146,7 @@ describe('loadConfig', () => {
     ['LOGIN_LIMIT_PER_IP', { LOGIN_LIMIT_PER_IP: '0' }],
     ['LOGIN_LIMIT_PER_EMAIL', { LOGIN_LIMIT_PER_EMAIL: '0' }],
     ['LOGIN_WINDOW_SECONDS', { LOGIN_WINDOW_SECONDS: '0' }],
+    ['COOKIE_SECURE', { COOKIE_SECURE: 'maybe' }],
     ['S3_FORCE_PATH_STYLE', { S3_FORCE_PATH_STYLE: 'maybe' }],
   ])('refuses an invalid %s', (name, override) => {
     expect(() => loadConfig({ ...required, ...override })).toThrow(name);

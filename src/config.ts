@@ -23,6 +23,7 @@ const schema = z
     PORT: z.coerce.number().int().positive().default(3000),
     JWT_SECRET: z.string().min(32),
     JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+    COOKIE_SECURE: z.stringbool().default(true),
     LOGIN_LIMIT_PER_IP: z.coerce.number().int().positive().default(10),
     LOGIN_LIMIT_PER_EMAIL: z.coerce.number().int().positive().default(5),
     LOGIN_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
@@ -64,6 +65,7 @@ export type Config = {
   port: number;
   jwtSecret: string;
   jwtTtlSeconds: number;
+  cookieSecure: boolean;
   loginLimitPerIp: number;
   loginLimitPerEmail: number;
   loginWindowSeconds: number;
@@ -100,6 +102,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     port: values.PORT,
     jwtSecret: values.JWT_SECRET,
     jwtTtlSeconds: values.JWT_TTL_SECONDS,
+    cookieSecure: values.COOKIE_SECURE,
     loginLimitPerIp: values.LOGIN_LIMIT_PER_IP,
     loginLimitPerEmail: values.LOGIN_LIMIT_PER_EMAIL,
     loginWindowSeconds: values.LOGIN_WINDOW_SECONDS,

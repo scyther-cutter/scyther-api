@@ -1,3 +1,4 @@
+import { SessionCookie } from '@/adapters/input/http/auth/session-cookie';
 import { outbox } from '@/container';
 import { errors } from '@/api/middleware/errors';
 import { accessLog } from '@/observability/access-log';
@@ -37,6 +38,11 @@ export function createServer() {
                 type: 'http',
                 scheme: 'bearer',
                 bearerFormat: 'JWT',
+              },
+              cookieAuth: {
+                type: 'apiKey',
+                in: 'cookie',
+                name: SessionCookie.cookieName,
               },
             },
           },

@@ -1,3 +1,4 @@
+import type { CookieJar } from '@/adapters/input/http/auth/session-cookie';
 import type { Clock } from '@/application/ports/clock';
 import type { Counter } from '@/application/ports/counter';
 import type {
@@ -34,6 +35,7 @@ import type {
   VideoRepository,
   VideoTransition,
 } from '@/domain/video/repositories/video-repository';
+import { Cookie } from 'elysia';
 
 export class InMemoryUserRepository implements UserRepository {
   readonly users: User[] = [];
@@ -372,4 +374,12 @@ export const aVideo = (overrides: Partial<Video> = {}): Video => ({
   reprocessCount: 0,
   createdAt: new Date('2026-12-12T11:00:00Z'),
   ...overrides,
+});
+
+export const cookieJar = (session?: unknown): CookieJar => ({
+  scyther_session: new Cookie(
+    'scyther_session',
+    {},
+    session === undefined ? {} : { value: session },
+  ),
 });

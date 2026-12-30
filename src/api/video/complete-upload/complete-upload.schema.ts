@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
+import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
 import { videoResponseSchema } from '../video-response.schema';
 
@@ -8,7 +9,7 @@ export const completeUploadSchema = {
     summary: 'Complete upload',
     description:
       'Confirma o upload com o ETag de cada parte e coloca o vídeo na fila. Pode ser repetida: com o vídeo já em QUEUED ou além, devolve o estado atual sem gerar outro pedido de processamento.',
-    security: [{ bearerAuth: [] }],
+    security: sessionSecurity,
   },
   params: t.Object({ id: t.String({ format: 'uuid' }) }),
   body: t.Object({

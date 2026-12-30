@@ -4,6 +4,7 @@ import {
   loginEmailLimiter,
   loginIpLimiter,
   passwordHasher,
+  sessionCookie,
   tokenService,
   userRepository,
 } from '@/container';
@@ -16,11 +17,13 @@ const controller = new LoginAuthController(
     ip: loginIpLimiter,
     email: loginEmailLimiter,
   }),
+  sessionCookie,
 );
 
 export const loginRoute = () =>
   new Elysia().post(
     '/auth/login',
-    ({ body, request }) => controller.login(clientIp(request.headers), body),
+    ({ body, request, cookie }) =>
+      controller.login(clientIp(request.headers), body, cookie),
     loginSchema,
   );
