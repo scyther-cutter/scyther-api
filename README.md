@@ -6,7 +6,7 @@ API do Scyther: autenticação, ciclo de vida do vídeo, URLs pré-assinadas e p
 Por enquanto, o repositório tem a base do serviço (migrations, rotas de operação, trace W3C e a
 aplicação composta, `createApp` em `src/app.ts`, que monta tudo a partir da configuração), a
 conta do usuário (cadastro, login e `/me`), o upload do vídeo direto ao S3, da criação à
-confirmação, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
+confirmação, com renovação das URLs, a publicação dos pedidos de processamento no RabbitMQ, a aplicação dos eventos do
 worker ao status do vídeo, a listagem, o detalhe com o progresso, o download do `.zip` e da miniatura, o
 reprocessamento, a exclusão, o acompanhamento ao vivo por SSE, o limite de tentativas do login e as varreduras periódicas.
 
@@ -94,6 +94,7 @@ bun run dev
 | `POST /auth/logout` | Apaga o cookie de sessão. Responde 204, com ou sem sessão válida. |
 | `GET /me` | Dados de quem está autenticado. Exige token. |
 | `POST /videos` | Cria o vídeo e devolve as URLs pré-assinadas das partes. Exige token. Responde 201, ou 413 `TOO_LARGE`. |
+| `POST /videos/:id/parts` | Devolve URLs novas para as partes de `partNumbers`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`. |
 | `POST /videos/:id/complete` | Confirma o upload com `parts: [{ partNumber, etag }]` e devolve o vídeo em `QUEUED`. Exige token. Erros: 404 `VIDEO_NOT_FOUND`, 409 `UPLOAD_EXPIRED`, 422 `SIZE_MISMATCH`. |
 | `GET /videos` | Lista os vídeos de quem está autenticado, do mais recente ao mais antigo. Aceita `limit`, `cursor` e `status`. Exige token. |
 | `GET /videos/events` | Progresso e mudanças de status ao vivo, por SSE. Exige token. |
@@ -163,6 +164,25 @@ A URL pré-assinada é assinada com o host, então a API usa dois clientes S3: u
 `S3_ENDPOINT` e o outro só assina, com `S3_PUBLIC_ENDPOINT`. No compose, a API acessa `s3:9000` e o
 navegador recebe URLs de `localhost:9000`. Os dois clientes só calculam checksum quando o S3 exige,
 porque o SDK incluiria na URL o CRC32 de um corpo vazio e o S3 recusaria a parte.
+
+### Renovação das URLs
+
+Um envio que passa de 15 minutos, ou que ficou sem rede, pede URLs novas só para as partes que faltam, com
+`POST /videos/:id/parts` e `{ "partNumbers": [3, 4] }`. A resposta é 200 `{ partSize, parts: [{ partNumber, url }] }`,
+com URLs válidas por mais 15 minutos. O multipart é o mesmo, então as partes já enviadas continuam valendo e entram na
+confirmação com o `ETag` que receberam.
+
+| Situação | Resposta |
+|---|---|
+| Vídeo inexistente ou de outra pessoa | 404 `VIDEO_NOT_FOUND` |
+| Vídeo fora de `PENDING_UPLOAD` | 409 `UPLOAD_EXPIRED` |
+| Lista vazia, número repetido ou além da última parte | 422 `VALIDATION_ERROR` |
+
+O `partSize` vem de `UPLOAD_PART_BYTES`, e não do vídeo. Se essa configuração mudar no meio de um envio, a renovação
+traz um `partSize` diferente do original ou recusa a parte com 422, e o arquivo precisa ser enviado de novo.
+
+A renovação confere só o status do vídeo, sem consultar o S3. Se o multipart já não existe e o vídeo ainda está em
+`PENDING_UPLOAD`, a resposta é 200, mas o `PUT` da parte falha no S3.
 
 ### Confirmação
 

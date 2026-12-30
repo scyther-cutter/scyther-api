@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { startTracing } from '@/observability/tracing';
 import { createTestApp, publicEndpoint } from './support/app';
+import { expectError } from './support/expect-error';
 import { contractErrors } from './support/contracts';
 import { metricsReader } from './support/metrics';
 import { createS3Client, startStack } from './support/stack';
@@ -214,17 +215,6 @@ describe('POST /videos/:id/complete', () => {
       () => true,
       () => false,
     );
-
-  const expectError = async (
-    response: Response,
-    status: number,
-    code: string,
-  ) => {
-    expect(response.status).toBe(status);
-    expect(await response.json()).toEqual({
-      error: { code, message: expect.any(String) },
-    });
-  };
 
   test('queues the video until 7 days after the source was stored', async () => {
     const video = await uploadedVideo();

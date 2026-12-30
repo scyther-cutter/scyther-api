@@ -3,7 +3,7 @@ export type UploadPart = { partNumber: number; url: string };
 export type PresignPartsInput = {
   key: string;
   uploadId: string;
-  partCount: number;
+  partNumbers: number[];
   expiresInSeconds: number;
 };
 

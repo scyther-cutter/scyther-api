@@ -1,14 +1,14 @@
 import type { Clock } from '@/application/ports/clock';
-import type {
-  ObjectStorage,
-  UploadPart,
-} from '@/application/ports/object-storage';
+import type { ObjectStorage } from '@/application/ports/object-storage';
 import { AppError } from '@/domain/errors';
 import type { FrameFormat, Video } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
 import { Filename } from '@/domain/video/value-objects/filename';
-
-const partUrlTtlSeconds = 15 * 60;
+import {
+  countParts,
+  partUrlTtlSeconds,
+  type PresignedUpload,
+} from './presigned-upload';
 
 export type CreateVideoInput = {
   userId: string;
@@ -23,7 +23,7 @@ export type UploadLimits = { maxVideoBytes: number; partSize: number };
 
 export type CreatedVideo = {
   video: Video;
-  upload: { partSize: number; parts: UploadPart[] };
+  upload: PresignedUpload;
 };
 
 export class CreateVideoUseCase {
@@ -53,7 +53,10 @@ export class CreateVideoUseCase {
     const parts = await this.objectStorage.presignParts({
       key: sourceKey,
       uploadId,
-      partCount: Math.ceil(input.sizeBytes / partSize),
+      partNumbers: Array.from(
+        { length: countParts(input.sizeBytes, partSize) },
+        (_, index) => index + 1,
+      ),
       expiresInSeconds: partUrlTtlSeconds,
     });
 
