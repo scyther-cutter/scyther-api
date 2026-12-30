@@ -424,8 +424,24 @@ Os testes validam o pedido gravado na outbox contra o schema de `contracts/`, co
 `examples/` dos eventos na exchange para conferir o status do vídeo.
 
 `contracts/` é uma cópia dos contratos do `scyther-docs`, clonado ao lado. `make sync-contracts`
-atualiza a cópia e `make check-contracts` confere se ela está igual (o CI roda a checagem quando o
-secret `DOCS_TOKEN` existe). A cópia não passa pelo oxfmt, para continuar idêntica à original.
+atualiza a cópia e `make check-contracts` confere se ela está igual. O CI compara com a
+`main` do `scyther-docs`, então uma mudança de contrato entra primeiro lá. A cópia não passa pelo oxfmt, para continuar idêntica à original.
+
+## CI
+
+Roda em todo PR e a cada push na `main` (`.github/workflows/ci.yml`):
+
+| Job | O que faz |
+|---|---|
+| `quality` | Lint, formatação, tipos, testes com o mínimo de cobertura e análise no SonarCloud |
+| `contracts` | Confere a cópia dos contratos com a do `scyther-docs` |
+| `image` | Constrói a imagem e reprova vulnerabilidades altas e críticas que já têm correção (Trivy) |
+| `publish` | Só na `main`: envia ao ECR a mesma imagem que o Trivy aprovou, com os 12 primeiros caracteres do commit e `latest` |
+
+O SonarCloud precisa do secret `SONAR_TOKEN`. O `publish` precisa das credenciais da sessão do AWS Academy, gravadas por
+`make github-secrets` do `scyther-infra`. Sem elas, o passo é pulado com um aviso, e o job passa.
+
+O `publish` é um job separado para que as credenciais da AWS não fiquem no mesmo runner que o scanner de terceiros.
 
 ## Migrations
 
