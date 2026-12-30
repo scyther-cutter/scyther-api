@@ -30,6 +30,12 @@ export function outputKeysOf({
   ]);
 }
 
+export function zipNameOf({
+  originalFilename,
+}: Pick<Video, 'originalFilename'>): string {
+  return `${originalFilename.replace(/(?<=.)\.(?=\d*[a-z])[a-z0-9]+$/i, '')}.zip`;
+}
+
 export type FrameFormat = 'PNG' | 'JPEG';
 
 export type Video = {

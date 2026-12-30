@@ -1,7 +1,7 @@
 import type { Clock } from '@/application/ports/clock';
 import type { ObjectStorage } from '@/application/ports/object-storage';
 import { AppError, videoExpired, videoNotFound } from '@/domain/errors';
-import type { Video } from '@/domain/video/entities/video';
+import { type Video, zipNameOf } from '@/domain/video/entities/video';
 import type { VideoRepository } from '@/domain/video/repositories/video-repository';
 
 const urlLifetimeSeconds = 5 * 60;
@@ -34,7 +34,11 @@ export class GetVideoFileUrlUseCase {
         'Só é possível baixar um vídeo concluído.',
       );
     }
-    return this.objectStorage.presignDownload(key, urlLifetimeSeconds);
+    return this.objectStorage.presignDownload({
+      key,
+      expiresInSeconds: urlLifetimeSeconds,
+      attachmentName: file === 'zip' ? zipNameOf(video) : undefined,
+    });
   }
 
   private hasExpired({ status, expiresAt }: Video): boolean {

@@ -5,6 +5,7 @@ import type {
   CompleteMultipartUploadInput,
   CompletionResult,
   ObjectStorage,
+  PresignDownloadInput,
   PresignPartsInput,
   StoredObject,
 } from '@/application/ports/object-storage';
@@ -253,8 +254,10 @@ export class FakeObjectStorage implements ObjectStorage {
     return `upload-${this.started.length}`;
   }
 
-  async presignDownload(key: string, expiresInSeconds: number) {
-    return `https://s3.test/${key}?expires=${expiresInSeconds}`;
+  async presignDownload(input: PresignDownloadInput) {
+    const { key, expiresInSeconds, attachmentName } = input;
+    const url = `https://s3.test/${key}?expires=${expiresInSeconds}`;
+    return attachmentName === undefined ? url : `${url}&name=${attachmentName}`;
   }
 
   async presignParts(input: PresignPartsInput) {

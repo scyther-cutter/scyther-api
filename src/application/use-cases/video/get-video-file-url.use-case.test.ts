@@ -27,7 +27,7 @@ function urlOf(file: 'zip' | 'thumbnail', video: Video, now: string) {
 
 describe('GetVideoFileUrlUseCase', () => {
   test.each([
-    ['zip', 'https://s3.test/frames.zip?expires=300'],
+    ['zip', 'https://s3.test/frames.zip?expires=300&name=holiday.zip'],
     ['thumbnail', 'https://s3.test/thumb.jpg?expires=300'],
   ] as const)('signs the %s until the last instant', async (file, url) => {
     const video = aVideo(completed);

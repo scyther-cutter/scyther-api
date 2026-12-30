@@ -7,6 +7,12 @@ export type PresignPartsInput = {
   expiresInSeconds: number;
 };
 
+export type PresignDownloadInput = {
+  key: string;
+  expiresInSeconds: number;
+  attachmentName?: string;
+};
+
 export type CompletedPart = { partNumber: number; etag: string };
 
 export type CompleteMultipartUploadInput = {
@@ -25,7 +31,7 @@ export type StoredObject = { sizeBytes: number; lastModified: Date };
 export interface ObjectStorage {
   startMultipartUpload(key: string, contentType: string): Promise<string>;
   presignParts(input: PresignPartsInput): Promise<UploadPart[]>;
-  presignDownload(key: string, expiresInSeconds: number): Promise<string>;
+  presignDownload(input: PresignDownloadInput): Promise<string>;
   completeMultipartUpload(
     input: CompleteMultipartUploadInput,
   ): Promise<CompletionResult>;
