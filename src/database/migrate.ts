@@ -12,7 +12,7 @@ export async function migrate(
 ): Promise<string[]> {
   const files = (await readdir(directory))
     .filter((file) => file.endsWith('.sql'))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_ID})`;
