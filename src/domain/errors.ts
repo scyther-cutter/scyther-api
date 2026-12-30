@@ -37,5 +37,11 @@ export const unauthorized = () =>
 export const videoNotFound = () =>
   new AppError('VIDEO_NOT_FOUND', 'Vídeo não encontrado.');
 
+export const uploadExpired = () =>
+  new AppError(
+    'UPLOAD_EXPIRED',
+    'O prazo deste upload acabou. Envie o vídeo de novo.',
+  );
+
 export const videoExpired = () =>
   new AppError('EXPIRED', 'Este vídeo expirou. Envie-o de novo.');

@@ -258,9 +258,9 @@ export class FakeObjectStorage implements ObjectStorage {
   }
 
   async presignParts(input: PresignPartsInput) {
-    return Array.from({ length: input.partCount }, (_, index) => ({
-      partNumber: index + 1,
-      url: `https://s3.test/${input.key}?uploadId=${input.uploadId}&partNumber=${index + 1}&expires=${input.expiresInSeconds}`,
+    return input.partNumbers.map((partNumber) => ({
+      partNumber,
+      url: `https://s3.test/${input.key}?uploadId=${input.uploadId}&partNumber=${partNumber}&expires=${input.expiresInSeconds}`,
     }));
   }
 }

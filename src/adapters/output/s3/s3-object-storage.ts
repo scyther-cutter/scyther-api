@@ -54,12 +54,8 @@ export class S3ObjectStorage implements ObjectStorage {
   }
 
   presignParts(input: PresignPartsInput): Promise<UploadPart[]> {
-    const partNumbers = Array.from(
-      { length: input.partCount },
-      (_, index) => index + 1,
-    );
     return Promise.all(
-      partNumbers.map(async (partNumber) => ({
+      input.partNumbers.map(async (partNumber) => ({
         partNumber,
         url: await getSignedUrl(
           this.settings.presignClient,

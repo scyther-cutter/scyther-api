@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { RedisClient } from 'bun';
 import { createTestApp } from './support/app';
+import { expectError } from './support/expect-error';
 import { exampleOfProgress } from './support/progress';
 import { startStack } from './support/stack';
 import {
@@ -27,17 +28,6 @@ async function createdVideo(token: string, overrides = {}) {
   );
   return ((await response.json()) as CreatedVideo).video;
 }
-
-const expectError = async (
-  response: Response,
-  status: number,
-  code: string,
-) => {
-  expect(response.status).toBe(status);
-  expect(await response.json()).toEqual({
-    error: { code, message: expect.any(String) },
-  });
-};
 
 describe('GET /videos/:id', () => {
   test('answers the video without progress before the worker reports any', async () => {

@@ -6,7 +6,12 @@ import type {
   StoredObject,
 } from '@/application/ports/object-storage';
 import type { StatusPublisher } from '@/application/ports/status-publisher';
-import { AppError, unauthorized, videoNotFound } from '@/domain/errors';
+import {
+  AppError,
+  unauthorized,
+  uploadExpired,
+  videoNotFound,
+} from '@/domain/errors';
 import type { UserRepository } from '@/domain/user/repositories/user-repository';
 import {
   SIZE_MISMATCH,
@@ -27,12 +32,6 @@ const sourceLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 
 const sizeMismatchMessage =
   'O arquivo enviado não tem o tamanho informado. Envie o vídeo de novo.';
-
-const uploadExpired = () =>
-  new AppError(
-    'UPLOAD_EXPIRED',
-    'O prazo deste upload acabou. Envie o vídeo de novo.',
-  );
 
 function nextStatus(video: Video, trigger: VideoTrigger): VideoStatus {
   const decision = decideTransition(video, trigger);

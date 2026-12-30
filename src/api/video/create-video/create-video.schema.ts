@@ -1,6 +1,7 @@
 import { errorResponseSchema } from '@/api/error-response.schema';
 import { sessionSecurity } from '@/api/session-security';
 import { t } from 'elysia';
+import { presignedUploadSchema } from '../presigned-upload.schema';
 import {
   fpsSchema,
   frameFormatSchema,
@@ -30,17 +31,7 @@ export const createVideoSchema = {
     201: t.Object(
       {
         video: videoResponseSchema,
-        upload: t.Object({
-          partSize: t.Integer({ examples: [16_777_216] }),
-          parts: t.Array(
-            t.Object({
-              partNumber: t.Integer({ examples: [1] }),
-              url: t.String({
-                examples: ['https://bucket.s3.amazonaws.com/uploads/...'],
-              }),
-            }),
-          ),
-        }),
+        upload: presignedUploadSchema,
       },
       { description: 'Vídeo criado, aguardando o upload' },
     ),
