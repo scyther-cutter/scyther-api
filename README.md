@@ -331,7 +331,7 @@ RabbitMQ, porque a API continua aceitando uploads sem ele.
 | `scyther_api_outbox_oldest_pending_seconds` | Idade, em segundos, da linha pendente mais antiga, contada do `created_at`. Com a outbox vazia, `0` |
 
 Os dois valores vêm do banco, então são os mesmos em todas as réplicas: use `max`, não `sum`. Sem acesso ao
-banco, eles viram `NaN`. A idade alimenta o alerta `ScytherOutboxPendente`, do `scyther-chart`.
+banco, eles viram `NaN`. A idade alimenta o alerta `ScytherOutboxBacklog`, do `scyther-chart`.
 
 ## Eventos do worker
 
