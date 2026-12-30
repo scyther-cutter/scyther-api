@@ -9,7 +9,7 @@ import {
 import { VideoFileController } from './video-file.controller';
 
 test.each([
-  ['zip', 'https://s3.test/frames.zip?expires=300'],
+  ['zip', 'https://s3.test/frames.zip?expires=300&name=holiday.zip'],
   ['thumbnail', 'https://s3.test/thumb.jpg?expires=300'],
 ] as const)(
   'VideoFileController answers 302 to the %s, without a body',

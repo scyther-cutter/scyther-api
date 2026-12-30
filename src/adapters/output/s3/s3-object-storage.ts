@@ -2,6 +2,7 @@ import type {
   CompleteMultipartUploadInput,
   CompletionResult,
   ObjectStorage,
+  PresignDownloadInput,
   PresignPartsInput,
   StoredObject,
   UploadPart,
@@ -18,6 +19,7 @@ import {
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { attachmentDisposition } from './attachment-disposition';
 
 const invalidPartsErrors = new Set([
   'InvalidPart',
@@ -71,10 +73,18 @@ export class S3ObjectStorage implements ObjectStorage {
     );
   }
 
-  presignDownload(key: string, expiresInSeconds: number): Promise<string> {
+  presignDownload(input: PresignDownloadInput): Promise<string> {
+    const { key, expiresInSeconds, attachmentName } = input;
     return getSignedUrl(
       this.settings.presignClient,
-      new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }),
+      new GetObjectCommand({
+        Bucket: this.settings.bucket,
+        Key: key,
+        ResponseContentDisposition:
+          attachmentName === undefined
+            ? undefined
+            : attachmentDisposition(attachmentName),
+      }),
       { expiresIn: expiresInSeconds },
     );
   }

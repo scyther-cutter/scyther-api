@@ -28,6 +28,7 @@ const keysOf = (userId: string, id: string) => ({
 async function storedVideo(
   status: string,
   expiresAt = new Date(Date.now() + 60_000),
+  filename = 'aula1.mp4',
 ) {
   const { id: userId, token } = await signedIn();
   const id = Bun.randomUUIDv7();
@@ -38,7 +39,7 @@ async function storedVideo(
       frame_format, status, source_key, zip_key, thumbnail_key, expires_at
     )
     VALUES (
-      ${id}, ${userId}, 'aula1.mp4', 'video/mp4', 1000, 1, 'JPEG', ${status},
+      ${id}, ${userId}, ${filename}, 'video/mp4', 1000, 1, 'JPEG', ${status},
       'source', ${keys.zip}, ${keys.thumbnail}, ${expiresAt}
     )
   `;
@@ -94,6 +95,38 @@ test('goes from sign up to the download of the frames', async () => {
     expect(await file.text()).toBe(content!);
   }
 }, 15_000);
+
+test.each([
+  ['aula 1.mp4', `filename="aula 1.zip"; filename*=UTF-8''aula%201.zip`],
+  [
+    'Lição "final"',
+    `filename="Li__o _final_.zip"; filename*=UTF-8''Li%C3%A7%C3%A3o%20%22final%22.zip`,
+  ],
+])('names the zip of %p after the video', async (filename, names) => {
+  const { id, token, keys } = await storedVideo(
+    'COMPLETED',
+    undefined,
+    filename,
+  );
+  await store(keys.zip, 'zip with frames');
+
+  const response = await get(`/videos/${id}/download`, token);
+
+  const file = await fetch(response.headers.get('location')!);
+  expect(file.status).toBe(200);
+  expect(file.headers.get('content-disposition')).toBe(`attachment; ${names}`);
+});
+
+test('leaves the thumbnail without a download name', async () => {
+  const { id, token, keys } = await storedVideo('COMPLETED');
+  await store(keys.thumbnail, 'thumbnail');
+
+  const response = await get(`/videos/${id}/thumbnail`, token);
+
+  const file = await fetch(response.headers.get('location')!);
+  expect(file.status).toBe(200);
+  expect(file.headers.get('content-disposition')).toBeNull();
+});
 
 describe.each(['download', 'thumbnail'] as const)(
   'GET /videos/:id/%s',

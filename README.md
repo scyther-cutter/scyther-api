@@ -229,6 +229,10 @@ guarda por 1 h.
 `S3_PUBLIC_ENDPOINT`. Um vídeo `COMPLETED` com `expiresAt` vencido já responde 410 `EXPIRED`, mesmo antes
 de o status mudar, porque o lifecycle do bucket pode ter apagado os arquivos.
 
+O `.zip` baixa com o nome do vídeo: `aula 1.mp4` vira `aula 1.zip`, e um nome sem extensão só ganha o `.zip`. O nome
+vai na própria URL assinada, que faz o S3 responder `Content-Disposition: attachment` com o `filename*` em UTF-8 e um
+`filename` em ASCII, em que acentos, aspas, `\` e `%` viram `_`. A miniatura continua sem nome, para abrir na página.
+
 ## Reprocessamento
 
 `POST /videos/:id/reprocess` coloca de novo na fila um vídeo `FAILED` ou `COMPLETED`. O corpo pode ser omitido, e
