@@ -26,7 +26,7 @@ function outboxGauge(
   help: string,
   read: () => Promise<number>,
 ) {
-  new Gauge({
+  return new Gauge({
     name,
     help,
     registers: [registry],
